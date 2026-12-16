@@ -73,3 +73,68 @@ out['kpi']={'alerts':len(al),'sent':sum(e['delivered']=='sent' for e in al),'log
 out['passes']=sum(1 for e in A if e['type']=='pass');out['passFail']=sum(1 for e in A if e['type']=='pass-failed')
 json.dump(out,open(sys.argv[2],'w'),indent=1,default=str)
 print(json.dumps(out['kpi'],default=str));print(out['perDay'][:3]);print(out['topWhale'][:5]);print(out['netBuy'][:3],out['netSell'][:3]);print(out['hours']);print(out['absorb'][:4],out['absTot'])
+
+# ---------------- studi harga, breakdown harian, kesimpulan ----------------
+import os as _os
+sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+import study
+day_sym = collections.defaultdict(lambda: collections.Counter())
+dayval = collections.defaultdict(lambda: collections.Counter())
+for e in W:
+    d = wib(e['at']).date().isoformat(); s = e['symbol']; b, v = wv(e)
+    k = dirn(e)
+    if k == 'buy': day_sym[(s, d)]['buy'] += 1
+    elif k == 'sell': day_sym[(s, d)]['sell'] += 1
+    dayval[(s, d)]['bv'] += b; dayval[(s, d)]['sv'] += v
+for e in AB:
+    d = wib(e['at']).date().isoformat()
+    day_sym[(e['symbol'], d)]['absOffer' if 'offer' in e['headline'] else 'absBid'] += 1
+prices_path = sys.argv[3] if len(sys.argv) > 3 else _os.path.join(_os.path.dirname(sys.argv[1]), 'prices.csv')
+prices = study.load_prices(prices_path)
+out['study'] = study.run(prices, day_sym) if prices else []
+out['studyConc'] = study.conclusions(out['study']) if prices else []
+out['pricesLast'] = max((v[-1][0] for v in prices.values()), default=None)
+out['priceSymbols'] = len(prices)
+# streak dari log saja (kalender = hari yang ada di log)
+cal = [d for d in days if d >= study.START]
+syms = {s for s, _ in day_sym}
+streaks = []
+for s in syms:
+    nb = ns = 0
+    for d in cal:
+        c = day_sym.get((s, d), {})
+        b, x = c.get('buy', 0), c.get('sell', 0)
+        nb = nb + 1 if b > x else 0
+        ns = ns + 1 if x > b else 0
+    if nb >= 2: streaks.append({'s': s, 'dir': 'HAKA', 'n': nb})
+    if ns >= 2: streaks.append({'s': s, 'dir': 'HAKI', 'n': ns})
+out['streaks'] = sorted(streaks, key=lambda r: (-r['n'], r['dir'], r['s']))
+# breakdown harian
+seen_before = set(); daily = []
+for d in days:
+    ws = [e for e in W if wib(e['at']).date().isoformat() == d]
+    per = collections.defaultdict(lambda: {'b': 0, 's': 0, 'bv': 0.0, 'sv': 0.0})
+    for e in ws:
+        p = per[e['symbol']]; k = dirn(e)
+        p['b'] += k == 'buy'; p['s'] += k == 'sell'
+    for (s, dd), v in dayval.items():
+        if dd == d: per[s]['bv'] = v['bv']; per[s]['sv'] = v['sv']
+    top = sorted(per.items(), key=lambda x: -(x[1]['b'] + x[1]['s']))[:6]
+    new = sorted({e['symbol'] for e in ws} - seen_before)
+    seen_before |= {e['symbol'] for e in ws}
+    abd = collections.Counter()
+    for e in AB:
+        if wib(e['at']).date().isoformat() == d: abd[(e['symbol'], 'offer' if 'offer' in e['headline'] else 'bid')] += 1
+    flo = sorted({e['symbol'] for e in al if e['kind'] == 'floor-locked' and wib(e['at']).date().isoformat() == d})
+    ara = sorted({e['symbol'] for e in al if e['kind'] == 'band-approach' and 'ARA' in e['headline'] and wib(e['at']).date().isoformat() == d})
+    nb = sum(dirn(e) == 'buy' for e in ws); ns = sum(dirn(e) == 'sell' for e in ws)
+    hrs = collections.Counter(wib(e['at']).hour for e in ws)
+    daily.append({'day': d, 'whale': len(ws), 'buy': nb, 'sell': ns,
+        'buyVal': sum(p['bv'] for p in per.values()), 'sellVal': sum(p['sv'] for p in per.values()),
+        'top': [{'s': s, 'b': v['b'], 'sx': v['s'], 'bv': v.get('bv',0), 'sv': v.get('sv',0)} for s, v in top], 'newCount': len(new), 'new': new[:12],
+        'absOffer': [s for (s, k), c in abd.most_common() if k == 'offer'][:5],
+        'absBid': [s for (s, k), c in abd.most_common() if k == 'bid'][:5],
+        'floor': flo, 'ara': ara[:8], 'peakHour': hrs.most_common(1)[0][0] if hrs else None,
+        'alerts': sum(1 for e in al if wib(e['at']).date().isoformat() == d)})
+out['daily'] = daily
+json.dump(out, open(sys.argv[2], 'w'), indent=1, default=str)

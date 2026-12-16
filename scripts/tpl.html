@@ -62,6 +62,16 @@ th{color:var(--text-secondary);font-weight:600}
 .notes{font-size:13.5px;color:var(--text-secondary)}
 .notes li{margin-bottom:6px}
 @media (max-width:760px){.grid2{grid-template-columns:1fr}.kpi .v{font-size:24px}}
+.conc{border-left:4px solid var(--accent)}.conc ul{margin:6px 0 0;padding-left:20px}.conc li{margin:6px 0;line-height:1.5}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chip{font-size:13px;padding:4px 9px;border-radius:999px;border:1px solid var(--border)}.chip.cb{color:var(--buy)}.chip.cs{color:var(--sell)}.chip b{color:var(--text-primary)}
+.empty{color:var(--text-secondary);font-size:14px;line-height:1.5;margin:4px 0}
+tr.base td{font-weight:600;border-top:2px solid var(--border)}
+details{border-top:1px solid var(--border);padding:8px 0}details:first-of-type{border-top:0}
+summary{cursor:pointer;display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;list-style:none;font-size:14px}summary::-webkit-details-marker{display:none}
+summary::before{content:"▸";color:var(--text-secondary)}details[open] summary::before{content:"▾"}
+.dd{font-weight:600;min-width:64px}.ds{color:var(--text-secondary)}.tb{color:var(--buy)}.ts{color:var(--sell)}
+.dbar{display:flex;width:120px;height:8px;border-radius:4px;overflow:hidden;margin-left:auto}.dbar i{display:block;height:100%}
+.dbody{padding:8px 0 4px 18px;font-size:14px;line-height:1.5}.dbody p{margin:4px 0}.dbody .x{color:var(--text-secondary)}.dbody .x b{color:var(--text-primary)}
 </style>
 <main class="wrap">
 <section class="kpis">
@@ -70,6 +80,23 @@ th{color:var(--text-secondary);font-weight:600}
 <div class="kpi"><div class="l">HAKA vs HAKI (jumlah)</div><div class="v">{{KPI_BUY}} : {{KPI_SELL}}</div><div class="s">{{KPI_BP}}% beli agresif · {{KPI_TWO}} dua arah</div><div class="bar"><i style="width:{{KPI_BP}}%;background:var(--buy)"></i><i style="width:{{KPI_SP}}%;background:var(--sell)"></i></div></div>
 <div class="kpi"><div class="l">Nilai transaksi besar</div><div class="v" style="font-size:22px">{{KPI_BUYVAL}}</div><div class="s">HAKA, vs {{KPI_SELLVAL}} HAKI</div></div>
 <div class="kpi"><div class="l">Saham tercakup</div><div class="v">{{KPI_SYM}}</div><div class="s">{{PASSES}} putaran scan, {{PFAIL}} gagal</div></div>
+</section>
+
+<section class="card conc">
+<h2>🧭 Kesimpulan cepat</h2>
+<ul>{{CONC}}</ul>
+</section>
+
+<section class="card">
+<h2>📈 Apa yang terjadi setelah sinyal?</h2>
+<p class="sub">Persentase saham yang harganya naik sesudah sinyal, dibanding hari biasa (garis putus-putus). Breakout = harga tutup menembus harga tertinggi 20 hari sebelumnya, dalam 5 hari bursa.</p>
+{{STUDY}}
+</section>
+
+<section class="card">
+<h2>🔁 Sinyal beruntun sampai hari terakhir</h2>
+<p class="sub">Saham yang kena HAKA (hijau) atau HAKI (merah) di hari-hari bursa berturut-turut, terhitung sampai hari terakhir di log.</p>
+<div class="chips">{{STREAK}}</div>
 </section>
 
 <section class="card">
@@ -129,6 +156,12 @@ th{color:var(--text-secondary);font-weight:600}
 <h2>⛔ Terkunci di ARB dengan bid kosong</h2>
 <p class="sub">Saham yang paling sering tercatat floor-locked.</p>
 <ul class="floor">{{FLOOR}}</ul>
+</section>
+
+<section class="card">
+<h2>🗓️ Rincian per hari</h2>
+<p class="sub">Klik tanggal untuk membuka. Hari terbaru di atas.</p>
+{{DAILY}}
 </section>
 
 <section class="card">

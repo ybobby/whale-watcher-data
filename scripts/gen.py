@@ -88,14 +88,15 @@ for i,r in enumerate(ab):
 o.append('</svg>');absChart=''.join(o)
 absDay=stacked(D['absDay'][4:],['offer','bid'],{'offer':'--sell','bid':'--buy'},{'offer':'Tembok jual menyerap beli kecil','bid':'Antrean beli menyerap jual kecil'},h=200)
 fl=''.join(f'<li><b>{E(s)}</b><span>{c}x</span></li>' for s,c in D['floor'])
-trs=''.join(f'<tr><td>{dlab(p["day"])}</td><td>{p["whale"]}</td><td>{w["buy"]}</td><td>{w["sell"]}</td><td>{p["absorption"]}</td><td>{p["book-imbalance"]}</td><td>{p["wall-change"]}</td><td>{p["band-approach"]+p["floor-locked"]+p["value-surge"]}</td></tr>' for p,w in zip(D['perDay'],D['whaleDay']))
 bp=round(100*K['buy']/K['whale'])
+trs=''.join(f'<tr><td>{dlab(p["day"])}</td><td>{p["whale"]}</td><td>{w["buy"]}</td><td>{w["sell"]}</td><td>{p["absorption"]}</td><td>{p["book-imbalance"]}</td><td>{p["wall-change"]}</td><td>{p["band-approach"]+p["floor-locked"]+p["value-surge"]}</td></tr>' for p,w in zip(D['perDay'],D['whaleDay']))
 REPX={'KPI_ALERTS':n(K['alerts']),'KPI_SENT':n(K['sent']),'KPI_LOG':n(K['logonly']),'KPI_WHALE':n(K['whale']),'KPI_BUY':n(K['buy']),'KPI_SELL':n(K['sell']),'KPI_TWO':n(K['two']),
 'KPI_BUYVAL':idr(K['buyVal']),'KPI_SELLVAL':idr(K['sellVal']),'KPI_SYM':n(K['symbols']),'KPI_WSYM':n(K['whaleSymbols']),'KPI_FOL':n(K['follow']),'KPI_BP':str(bp),'KPI_SP':str(100-bp),
 'LAST_AT':K['lastAt'],'ABS_OFFER':str(D['absTot']['offer']),'ABS_BID':str(D['absTot']['bid']),
 'C_WHALE':whaleChart,'L_WHALE':legend(['buy','sell','two'],wc,wl),'C_KIND':kindChart,'L_KIND':legend(kk,kc,kl),'C_HOUR':hourChart,'C_TOP':topChart,'L_TOP':legend(['buy','sell','two'],wc,wl),
 'C_NETB':diverge(D['netBuy'],'b'),'C_NETS':diverge(D['netSell'],'s'),'C_ABS':absChart,'C_ABSDAY':absDay,'L_ABS':legend(['offer','bid'],{'offer':'--sell','bid':'--buy'},{'offer':'Tembok jual menyerap beli kecil','bid':'Antrean beli menyerap jual kecil'}),
 'FLOOR':fl,'ROWS':trs,'KPI_DUP':n(K['dup']),'PASSES':n(D['passes']),'PFAIL':n(D['passFail'])}
+
 tpl=open(sys.argv[2]).read()
 wdays=[w for w in D['whaleDay'] if w['day']>='2026-11-30']
 hb=[dlab(w['day']) for w in wdays if w['buy']>w['sell']]; hs=[dlab(w['day']) for w in wdays if w['sell']>w['buy']]
@@ -108,5 +109,57 @@ I_TOP=f"{t[0]['s']} paling sering muncul ({t[0]['n']} alert, HAKA {t[0]['nb']} l
 a=D['absorb'][0]
 I_ABS=f"Tembok jual diserap beli kecil {D['absTot']['offer']} kali, antrean beli diserap jual kecil {D['absTot']['bid']} kali. {a['s']} paling sering ({a['offer']} tembok jual, {a['bid']} antrean beli)."
 REPX.update({'RANGE':dlab(K['first'])+' – '+dlab(K['last'])+' '+K['last'][:4],'DAYS':str(K['days']),'I_WHALE':I_WHALE,'I_HOUR':I_HOUR,'I_TOP':I_TOP,'I_ABS':I_ABS})
+# ---------- kesimpulan, streak, studi, harian ----------
+def pct(v): return '–' if v is None else f"{v}%"
+def sgn(v): return '–' if v is None else f"{v:+.1f}%".replace('.',',')
+recent=[w for w in D['whaleDay'] if w['day']>='2026-11-30']
+last5=recent[-5:]; prev=recent[:-5]
+def share(ws):
+    b=sum(w['buy'] for w in ws); s=sum(w['sell'] for w in ws); return (round(100*b/(b+s)) if b+s else None), b, s
+c=[]
+sh5,b5,s5=share(last5); shp,_,_=share(prev)
+if sh5 is not None:
+    trend='' if shp is None else (' Naik dari '+str(shp)+'% di periode sebelumnya.' if sh5>shp+3 else ' Turun dari '+str(shp)+'% di periode sebelumnya.' if sh5<shp-3 else ' Mirip periode sebelumnya ('+str(shp)+'%).')
+    c.append(f"5 hari bursa terakhir: HAKA {b5} lawan HAKI {s5}, porsi beli agresif {sh5}%.{trend}")
+hk=[r for r in D['streaks'] if r['dir']=='HAKA'][:6]; hi=[r for r in D['streaks'] if r['dir']=='HAKI'][:6]
+if hk: c.append("HAKA beruntun sampai hari terakhir: "+", ".join(f"{r['s']} ({r['n']} hari)" for r in hk)+".")
+if hi: c.append("HAKI beruntun sampai hari terakhir: "+", ".join(f"{r['s']} ({r['n']} hari)" for r in hi)+".")
+c.append(I_HOUR)
+c.append(f"Antrean terserap condong ke tembok jual ({D['absTot']['offer']} vs {D['absTot']['bid']}), artinya lebih sering ada penjual besar yang menahan harga daripada pembeli besar.")
+c+=D.get('studyConc',[])
+CONC=''.join(f'<li>{E(x)}</li>' for x in c)
+STREAK=''.join(f'<span class="chip {"cb" if r["dir"]=="HAKA" else "cs"}"><b>{r["s"]}</b> {r["dir"]} {r["n"]}h</span>' for r in D['streaks'][:30]) or '<span class="muted">Belum ada saham dengan sinyal beruntun.</span>'
+if D.get('study'):
+    rows=''.join(f'<tr class="{"base" if r["group"].startswith("Pembanding") else ""}"><td>{E(r["group"])}</td><td>{r["d3_n"]}</td><td>{pct(r["d1_up"])}</td><td>{pct(r["d3_up"])}</td><td>{pct(r["d5_up"])}</td><td>{sgn(r["d3_med"])}</td><td>{pct(r["bo_pct"])}</td></tr>' for r in D['study'])
+    base=[r for r in D['study'] if r['group'].startswith('Pembanding')][0]
+    # bar chart % naik D+3
+    rs=[r for r in D['study'] if r['d3_up'] is not None]
+    w=640;rh=26;pl=230;h=rh*len(rs)+20;W=w-pl-60
+    o=[f'<svg viewBox="0 0 {w} {h}" class="chart" role="img">']
+    bx=pl+W*base['d3_up']/100
+    for i,r in enumerate(rs):
+        y=i*rh; wd=W*r['d3_up']/100; col='--neutral' if r['group'].startswith('Pembanding') else '--buy' if ('HAKA' in r['group'] or 'bid' in r['group']) else '--sell'
+        o.append(f'<text x="{pl-8}" y="{y+16}" class="lab" text-anchor="end">{E(r["group"])}</text><rect x="{pl}" y="{y+5}" width="{max(wd,1):.1f}" height="14" rx="3" fill="var({col})"><title>{E(r["group"])}: {r["d3_up"]}% naik dalam 3 hari, n={r["d3_n"]}</title></rect><text x="{pl+wd+5:.1f}" y="{y+16}" class="vs">{r["d3_up"]}% · n={r["d3_n"]}</text>')
+    o.append(f'<line x1="{bx:.1f}" x2="{bx:.1f}" y1="0" y2="{h-14}" stroke="var(--text-secondary)" stroke-dasharray="3 3"/><text x="{bx:.1f}" y="{h-2}" class="ax" text-anchor="middle">hari biasa {base["d3_up"]}%</text></svg>')
+    STUDY=f'<div class="scroll"><div style="min-width:560px">{"".join(o)}</div></div><div class="scroll"><table><thead><tr><th>Sinyal</th><th>n</th><th>Naik D+1</th><th>Naik D+3</th><th>Naik D+5</th><th>Median D+3</th><th>Breakout 5h</th></tr></thead><tbody>{rows}</tbody></table></div><p class="sub" style="margin-top:8px">Harga sampai {D.get("pricesLast")} untuk {D.get("priceSymbols")} saham. Hanya sinyal sejak 30 Nov (ambang final). n = jumlah kejadian yang sudah punya data 3 hari sesudahnya.</p>'
+else:
+    STUDY='<p class="empty">Data harga harian belum masuk. Begitu skrip harga di Mac berjalan, bagian ini otomatis terisi: berapa persen saham naik 1, 3 dan 5 hari setelah HAKA 1, 2 dan 3 hari beruntun, HAKI, dan antrean terserap, dibanding hari biasa, plus peluang breakout.</p>'
+DAYS_HTML=[]
+for i,d in enumerate(reversed(D['daily'])):
+    if d['whale']==0 and d['alerts']<30: continue
+    tot=d['buy']+d['sell']; bp=round(100*d['buy']/tot) if tot else 0
+    lean='didominasi HAKA' if bp>=60 else 'didominasi HAKI' if bp<=40 else 'seimbang'
+    s1=f"{d['whale']} whale, {lean} ({d['buy']} HAKA, {d['sell']} HAKI)."
+    if d['peakHour'] is not None: s1+=f" Paling ramai sekitar pukul {d['peakHour']:02d}:00."
+    if d['newCount']: s1+=f" {d['newCount']} saham baru pertama kali muncul."
+    tops=''.join(f"<tr><td><b>{E(t['s'])}</b></td><td>{t['b']}</td><td>{t['sx']}</td><td>{idr(t['bv'])}</td><td>{idr(t['sv'])}</td></tr>" for t in d['top'])
+    extra=[]
+    if d['new']: extra.append('<b>Baru muncul:</b> '+', '.join(d['new'])+(' …' if d['newCount']>len(d['new']) else ''))
+    if d['absBid']: extra.append('<b>🧽 Antrean beli menahan:</b> '+', '.join(d['absBid']))
+    if d['absOffer']: extra.append('<b>🧽 Tembok jual menahan:</b> '+', '.join(d['absOffer']))
+    if d['ara']: extra.append('<b>📏 Mendekati ARA:</b> '+', '.join(d['ara']))
+    if d['floor']: extra.append('<b>⛔ Terkunci ARB:</b> '+', '.join(d['floor']))
+    DAYS_HTML.append(f'<details {"open" if i==0 else ""}><summary><span class="dd">{dlab(d["day"])}</span><span class="ds">🐋 {d["whale"]} · <span class="tb">{d["buy"]} HAKA</span> / <span class="ts">{d["sell"]} HAKI</span></span><span class="dbar"><i style="width:{bp}%;background:var(--buy)"></i><i style="width:{100-bp}%;background:var(--sell)"></i></span></summary><div class="dbody"><p>{E(s1)}</p>'+(f'<div class="scroll"><table><thead><tr><th>Saham</th><th>HAKA</th><th>HAKI</th><th>Nilai HAKA</th><th>Nilai HAKI</th></tr></thead><tbody>{tops}</tbody></table></div>' if d['top'] else '')+''.join(f'<p class="x">{x}</p>' for x in extra)+'</div></details>')
+REPX.update({'CONC':CONC,'STREAK':STREAK,'STUDY':STUDY,'DAILY':''.join(DAYS_HTML)})
 for k,v in REPX.items(): tpl=tpl.replace('{{'+k+'}}',v)
 open(sys.argv[3],'w').write(tpl)

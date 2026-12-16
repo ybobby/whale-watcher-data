@@ -2,3 +2,4 @@ data.json
 index.html
 __pycache__/
 public/
+mac/config.local
