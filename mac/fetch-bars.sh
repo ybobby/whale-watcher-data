@@ -17,6 +17,10 @@ if [ -f "$MARK" ]; then FROM=$(date -v-14d +%Y-%m-%d); else FROM="2026-10-01"; f
 echo "ambil harga $FROM s/d $TO untuk $(wc -l < "$RAW/symbols.txt" | tr -d ' ') saham"
 ( cd "$STOCKBIT_DIR" && node dist/bin/stockbit-batch.js bars --symbols-file "$RAW/symbols.txt" --from "$FROM" --to "$TO" --out "$RAW" )
 touch "$MARK"
+# IHSG untuk konteks pasar di dashboard; kalau gagal, dashboard pakai median semua saham
+IFROM="$FROM"; grep -q '^IHSG,' data/prices.csv 2>/dev/null || IFROM="2026-10-01"
+echo IHSG > "$RAW/index.txt"
+( cd "$STOCKBIT_DIR" && node dist/bin/stockbit-batch.js bars --symbols-file "$RAW/index.txt" --from "$IFROM" --to "$TO" --out "$RAW" ) || echo "IHSG gagal diambil, dashboard pakai median saham"
 python3 scripts/bars_to_csv.py "$RAW/bars" data/prices.csv
 git add data/prices.csv
 if git diff --cached --quiet; then echo "harga tidak berubah"; exit 0; fi

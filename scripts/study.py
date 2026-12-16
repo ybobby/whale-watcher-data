@@ -18,7 +18,7 @@ def load_prices(path):
     for r in csv.DictReader(open(path)):
         try: P[r["symbol"]].append((r["date"], float(r["high"]), float(r["close"])))
         except (ValueError, KeyError): pass
-    return {s: sorted(v) for s, v in P.items()}
+    return {s: sorted(v) for s, v in P.items() if s != "IHSG"}
 
 def _fwd(series, i):
     """Return D+1, D+3, D+5 (persen) dan breakout 5 hari; None kalau belum ada datanya."""

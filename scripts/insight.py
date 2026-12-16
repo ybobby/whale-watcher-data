@@ -65,6 +65,7 @@ def run(log, prices_path):
     F, first = load_log(log)
     F = dict(F); F0 = collections.Counter()
     P = load_prices(prices_path)
+    IX = P.pop('IHSG', None) if P else None
     days = sorted({d for (_, d) in F if d >= START})
     if not P:
         return {'ready': False, 'day': days[-1] if days else None}
@@ -80,6 +81,16 @@ def run(log, prices_path):
         for H in (1, 3, 5):
             v = [r for r in (ret(s, d, H) for s in P) if r is not None]
             if v: mkt[(d, H)] = st.median(v)
+    # konteks pasar: IHSG kalau ada, kalau belum pakai indeks dari median perubahan harian semua saham
+    M = {}
+    if IX and len(IX) > 5:
+        refname = 'IHSG'; M = {d: IX[d]['close'] for d in cal if d in IX and IX[d].get('close')}
+    else:
+        refname = 'Median saham'; M[cal[0]] = 100.0
+        for i in range(1, len(cal)):
+            M[cal[i]] = M[cal[i - 1]] * (1 + mkt.get((cal[i - 1], 1), 0) / 100)
+    def rr(a, b): return round(100 * (M[b] / M[a] - 1), 2) if a in M and b in M else None
+    refday = {cal[i]: rr(cal[i - 1], cal[i]) for i in range(1, len(cal))}
     # bukti: return berlebih vs median semua saham
     R = collections.defaultdict(lambda: {1: [], 3: [], 5: []})
     for (s, d), f in F.items():
@@ -228,9 +239,15 @@ def run(log, prices_path):
         j0 = ix.get(gd[0]); a, b = (close(s, cal[j0 - 1]) if j0 else close(s, gd[0])), close(s, gd[-1])
         grid.append({'s': s, 'cells': cells, 'tot': round(100 * (b / a - 1), 1) if a and b else None,
                      'b': sum(c['b'] for c in cells), 'sx': sum(c['s'] for c in cells)})
+    refPath = {}
+    for t in track:
+        if t['d'] in refPath: continue
+        i0 = ix[t['d']]; refPath[t['d']] = [rr(t['d'], cal[i0 + h]) for h in range(1, 11) if i0 + h < len(cal)]
+    j0 = ix.get(gd[0]) if gd else None
+    gridRef = {'cells': [refday.get(x) for x in gd], 'tot': rr(cal[j0 - 1], gd[-1]) if j0 else None}
     mk = [{'d': x, 'm': round(mkt[(cal[ix[x] - 1], 1)], 2)} for x in days if x in ix and ix[x] > 0 and (cal[ix[x] - 1], 1) in mkt]
     return {'ready': True, 'day': d, 'priceLast': cal[-1], 'nsym': len(P), 'ndays': len(days), 'evidence': ev, 'base': base,
-            'entry': entry, 'watch': wl[:8], 'track': track, 'trackSum': trackSum, 'hold': hold, 'rules': rules, 'wlProven': wl_proven, 'avoid': avoid[:10], 'grid': grid, 'gridDays': gd, 'market': mk}
+            'entry': entry, 'watch': wl[:8], 'track': track, 'trackSum': trackSum, 'hold': hold, 'rules': rules, 'wlProven': wl_proven, 'avoid': avoid[:10], 'grid': grid, 'gridDays': gd, 'market': mk, 'refName': refname, 'refDay': refday, 'refPath': refPath, 'gridRef': gridRef}
 
 if __name__ == '__main__':
     import sys

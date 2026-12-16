@@ -157,6 +157,7 @@ def month_pager(name, items, unit):
     panes = ''.join(f'<div class="mp {ids[m]}"><p class="mhd">{BLN3[int(m[5:])-1]} {m[:4]} · {len(by[m])} {unit}</p>{"".join(by[m])}</div>' for m in ms)
     return f'<style>{css}</style>{radios}<div class="mpick">{rows}</div><div class="mps">{panes}</div>'
 
+RN = I.get('refName') or 'IHSG'
 def track_tab():
     if not I.get('track'): return '<p class="empty">Menunggu harga penutupan.</p>'
     TS = I['trackSum']
@@ -181,13 +182,18 @@ def track_tab():
         st_ = 'selesai' if left <= 0 else ('mulai besok' if left == 10 else f'{left} hari lagi')
         lasts = [t['path'][-1]['r'] for t in by[d] if t['path']]
         avg = sum(lasts) / len(lasts) if lasts else None
-        return f'<details class="coh"{" open" if d == ds[0] else ""}><summary><span class="dd">{dl(d)}</span><span class="dm">{len(by[d])} saham · {st_}</span><span class="ch {cls(avg)}">{"rata-rata " + pct(avg) if avg is not None else "–"}</span></summary><div class="scroll"><table class="trk"><thead><tr><th>Saham</th><th class="n">Masuk</th>{hdr}<th class="n">Keluar</th><th class="n">Hasil</th><th class="n">Tertinggi</th><th class="n">vs pasar</th></tr></thead><tbody>{rows}</tbody></table></div></details>'
+        rp = (I.get('refPath') or {}).get(d) or []; nmax = max((len(t['path']) for t in by[d]), default=0)
+        rv = rp[nmax - 1] if 0 < nmax <= len(rp) else None
+        rcell = ''.join(f'<td class="n {cls(rp[h-1])}">{pct(rp[h-1])}</td>' if h <= min(len(rp), nmax) else '<td></td>' for h in range(1, 11))
+        rows += f'<tr class="ref"><td>{RN}</td><td></td>{rcell}<td></td><td class="n {cls(rv)}"><b>{pct(rv) if rv is not None else "–"}</b></td><td></td><td></td></tr>'
+        up = sum(1 for x in lasts if rv is not None and x > rv)
+        return f'<details class="coh"{" open" if d == ds[0] else ""}><summary><span class="dd">{dl(d)}</span><span class="dm">{len(by[d])} saham · {st_}</span><span class="ch"><span class="{cls(avg)}">{"rata-rata " + pct(avg) if avg is not None else "–"}</span>{f' <span class="m">· {RN} {pct(rv)} · {up} dari {len(lasts)} lebih baik</span>' if rv is not None and lasts else ""}</span></summary><div class="scroll"><table class="trk"><thead><tr><th>Saham</th><th class="n">Masuk</th>{hdr}<th class="n">Keluar</th><th class="n">Hasil</th><th class="n">Tertinggi</th><th class="n">vs pasar</th></tr></thead><tbody>{rows}</tbody></table></div></details>'
     body = month_pager('tm', [(d, block(d)) for d in ds], 'daftar')
     nd = len(ds); nfin = sum(1 for d in ds if 10 - max((len(t['path']) for t in by[d]), default=0) <= 0)
     S1 = f"""<h2>Rekam jejak daftar pantau</h2><p class="sub">Semua daftar pantau sejak 30 Nov. Unggul = persentase yang naik lebih tinggi dari median 287 saham. Selisih = rata-rata kelebihan terhadap pasar.</p>
 <div class="scroll"><table><thead><tr><th>Jangka</th><th class="n">Saham</th><th class="n">Unggul</th><th class="n">Selisih vs pasar</th><th>Status</th></tr></thead><tbody>{summ}</tbody></table></div>"""
     S2 = exit_tab() or '<p class="empty">Belum cukup data.</p>'
-    S3 = f"""<p class="sub">Masuk = harga penutupan hari daftar dibuat. H1 sampai H10 = perubahan dari harga masuk ke penutupan hari ke-n. Keluar dan Hasil = harga penutupan dan perubahan di hari terakhir yang sudah terlacak (H10 kalau sudah selesai). Tertinggi = kenaikan ke harga tertinggi selama dilacak. vs pasar = Hasil dikurangi median perubahan semua saham di periode yang sama; positif berarti lebih baik dari pasar walau harganya sendiri turun. Titik hijau = level Sinyal beli.</p>{body}"""
+    S3 = f"""<p class="sub">Masuk = harga penutupan hari daftar dibuat. H1 sampai H10 = perubahan dari harga masuk ke penutupan hari ke-n. Keluar dan Hasil = harga penutupan dan perubahan di hari terakhir yang sudah terlacak (H10 kalau sudah selesai). Tertinggi = kenaikan ke harga tertinggi selama dilacak. vs pasar = Hasil dikurangi median perubahan semua saham di periode yang sama; positif berarti lebih baik dari pasar walau harganya sendiri turun. Titik hijau = level Sinyal beli. Baris abu-abu {RN} = pergerakan {RN} di periode yang sama, sebagai konteks: kalau {RN} turun 4% dan sahamnya cuma turun 1%, saham itu tetap melawan arus. Di judul tiap tanggal, “lebih baik” = jumlah saham yang hasilnya di atas {RN}.</p>{body}"""
     subs = [('Rekam jejak', 'Unggul dari pasar atau tidak', S1), ('Kapan keluar', 'Hari dan aturan keluar terbaik', S2), ('Per tanggal', f'{nd} daftar, {nfin} sudah selesai', S3)]
     css = ''.join(f'#st{k}:checked~.subs .sp{k}{{display:block}}#st{k}:checked~.subnav label[for=st{k}]{{border-color:var(--fg);background:var(--card)}}#st{k}:checked~.subnav label[for=st{k}] b{{color:var(--fg)}}' for k in range(len(subs)))
     radios = ''.join(f'<input type="radio" name="st" id="st{k}" class="hid"{" checked" if k == 0 else ""}>' for k in range(len(subs)))
@@ -225,8 +231,11 @@ def grid():
             mark = ('▲' * min(c['b'], 3) if c['b'] > c['s'] else '▼' * min(c['s'], 3) if c['s'] > c['b'] else ('•' if c['b'] else ''))
             td += f'<td class="n {side}" title="{c["b"]} HAKA, {c["s"]} HAKI"><span class="mk">{mark}</span><span class="{cls(c["chg"])}">{pct(c["chg"]) if c["chg"] is not None else ""}</span></td>'
         rows.append(f'<tr><td class="tk">{g["s"]}</td>{td}<td class="n {cls(g["tot"])}"><b>{pct(g["tot"])}</b></td></tr>')
+    gr = I.get('gridRef') or {}
+    if gr.get('cells'):
+        rows.insert(0, f'<tr class="ref"><td>{RN}</td>' + ''.join(f'<td class="n {cls(v)}">{pct(v) if v is not None else ""}</td>' for v in gr['cells']) + f'<td class="n {cls(gr.get("tot"))}"><b>{pct(gr["tot"]) if gr.get("tot") is not None else "–"}</b></td></tr>')
     return f'<div class="scroll"><table class="grid"><thead><tr><th>Saham</th>{hdr}<th class="n">10 hari</th></tr></thead><tbody>{"".join(rows)}</tbody></table></div>'
-STOCK = f'''<p class="lead">30 saham dengan whale paling sering, {len(I.get("gridDays", []))} hari bursa terakhir. Sel hijau dengan ▲ = HAKA dominan hari itu, sel merah dengan ▼ = HAKI dominan. Jumlah segitiga = jumlah print whale sisi itu (▲▲▲ berarti 3 atau lebih). • = HAKA dan HAKI sama banyak. Arahkan kursor ke sel untuk angka persisnya. Angka di sel = perubahan harga penutupan hari itu dibanding penutupan hari bursa sebelumnya.</p>{grid()}<p class="sub" style="margin-top:10px">Kolom 10 hari = perubahan harga dari penutupan sehari sebelum kolom pertama sampai penutupan hari terakhir. Ini sama dengan gabungan semua angka harian di barisnya, bukan jumlah sinyal. Tabel diurutkan dari saham dengan whale paling sering sejak 30 Nov.</p>'''
+STOCK = f'''<p class="lead">30 saham dengan whale paling sering, {len(I.get("gridDays", []))} hari bursa terakhir. Sel hijau dengan ▲ = HAKA dominan hari itu, sel merah dengan ▼ = HAKI dominan. Jumlah segitiga = jumlah print whale sisi itu (▲▲▲ berarti 3 atau lebih). • = HAKA dan HAKI sama banyak. Arahkan kursor ke sel untuk angka persisnya. Angka di sel = perubahan harga penutupan hari itu dibanding penutupan hari bursa sebelumnya.</p>{grid()}<p class="sub" style="margin-top:10px">Kolom 10 hari = perubahan harga dari penutupan sehari sebelum kolom pertama sampai penutupan hari terakhir. Ini sama dengan gabungan semua angka harian di barisnya, bukan jumlah sinyal. Baris pertama ({RN}) jadi pembanding: saham yang hijau saat {RN} merah berarti melawan arus. Tabel diurutkan dari saham dengan whale paling sering sejak 30 Nov.</p>'''
 
 # ---------- PER HARI ----------
 PER = 10
@@ -242,9 +251,9 @@ def day_block(d, first):
     if d['absOffer']: extra.append(('Penjual besar menahan offer', ', '.join(d['absOffer'])))
     if d['floor']: extra.append(('Terkunci ARB', ', '.join(d['floor'])))
     ex = ''.join(f'<p class="meta"><b>{k}:</b> {E(v)}</p>' for k, v in extra)
-    m = mkd.get(d['day'])
+    m = mkd.get(d['day']); rd = (I.get('refDay') or {}).get(d['day'])
     return (f'<details class="day"{" open" if first else ""}><summary><span class="dd">{dl(d["day"])}</span><span class="bar"><i style="width:{bp}%"></i></span>'
-            f'<span class="dm">{d["buy"]} HAKA · {d["sell"]} HAKI · {lean}</span><span class="ch {cls(m)}">{"pasar " + pct(m) if m is not None else ""}</span></summary>'
+            f'<span class="dm">{d["buy"]} HAKA · {d["sell"]} HAKI · {lean}</span><span class="ch {cls(rd)}">{RN + " " + pct(rd) if rd is not None else ""}</span></summary>'
             f'<div class="body"><div class="scroll"><table><thead><tr><th>Saham</th><th class="n">HAKA</th><th class="n">HAKI</th><th class="n">Nilai HAKA</th><th class="n">Nilai HAKI</th><th class="n">Harga</th></tr></thead><tbody>{tops}</tbody></table></div>{ex}</div></details>')
 DAYS = month_pager('dm', [(d['day'], day_block(d, i == 0)) for i, d in enumerate(days)], 'hari bursa')
 DAILY = f'<p class="lead">Ringkasan tiap hari bursa, terbaru di atas. Batang = porsi HAKA (hijau) vs HAKI.</p>{DAYS}'
@@ -312,6 +321,7 @@ tr.hl td{background:var(--soft);font-weight:600}
 .subnav{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:4px 0 20px}.subnav label{cursor:pointer;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--soft)}.subnav b{display:block;font-size:14px;font-weight:600;color:var(--mute)}.subnav span{display:block;font-size:12px;color:var(--mute)}.sp{display:none}.sp h2:first-child{margin-top:0}.next{display:inline-block;margin-top:20px;cursor:pointer;font-size:14px;color:var(--fg);border-bottom:1px solid var(--line)}
 .mpick{border:1px solid var(--line);border-radius:10px;background:var(--card);padding:8px 12px;margin-bottom:14px}.mrow{display:flex;align-items:center;gap:12px;padding:4px 0}.mrow>b{font-size:13px;width:38px;color:var(--mute);font-weight:500}.mcells{display:grid;grid-template-columns:repeat(12,1fr);gap:4px;flex:1}.mcells label,.mcells span{text-align:center;font-size:12px;padding:4px 0;border-radius:6px;border:1px solid transparent}.mcells label{cursor:pointer;border-color:var(--line);color:var(--fg)}.mcells span{color:var(--line)}.mp{display:none}.mhd{font-size:13px;color:var(--mute);margin:0 0 6px}
 .coh{border-bottom:1px solid var(--line)}.coh summary{display:grid;grid-template-columns:70px 1fr auto;gap:12px;align-items:center;padding:12px 0;cursor:pointer;list-style:none}.coh summary::-webkit-details-marker{display:none}.coh .scroll{margin-bottom:14px}
+tr.ref td{background:var(--soft);color:var(--mute);font-size:12px}tr.ref td:first-child{font-weight:600}
 .pgnav{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}.pgnav label{cursor:pointer;font-size:13px;padding:4px 10px;border:1px solid var(--line);border-radius:6px;color:var(--mute)}.pg{display:none}
 @media (max-width:640px){.levels{grid-template-columns:1fr}.subnav label span{display:none}.mcells{grid-template-columns:repeat(6,1fr)}.row summary{grid-template-columns:56px 1fr 60px 58px}.row summary .m{display:none}.row .body{padding-left:14px}.day summary{grid-template-columns:56px 1fr auto}.day summary .bar{display:none}}
 '''
