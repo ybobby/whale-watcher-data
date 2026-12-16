@@ -185,7 +185,7 @@ def grid():
             td += f'<td class="n {side}" title="{c["b"]} HAKA, {c["s"]} HAKI"><span class="mk">{mark}</span><span class="{cls(c["chg"])}">{pct(c["chg"]) if c["chg"] is not None else ""}</span></td>'
         rows.append(f'<tr><td class="tk">{g["s"]}</td>{td}<td class="n {cls(g["tot"])}"><b>{pct(g["tot"])}</b></td></tr>')
     return f'<div class="scroll"><table class="grid"><thead><tr><th>Saham</th>{hdr}<th class="n">Total</th></tr></thead><tbody>{"".join(rows)}</tbody></table></div>'
-STOCK = f'''<p class="lead">30 saham dengan whale paling sering, {len(I.get("gridDays", []))} hari bursa terakhir. Sel hijau = HAKA dominan hari itu, merah = HAKI dominan. Angka = perubahan harga penutupan hari itu.</p>{grid()}'''
+STOCK = f'''<p class="lead">30 saham dengan whale paling sering, {len(I.get("gridDays", []))} hari bursa terakhir. Sel hijau dengan ▲ = HAKA dominan hari itu, sel merah dengan ▼ = HAKI dominan. Jumlah segitiga = jumlah print whale sisi itu (▲▲▲ berarti 3 atau lebih). • = HAKA dan HAKI sama banyak. Arahkan kursor ke sel untuk angka persisnya. Angka = perubahan harga penutupan hari itu.</p>{grid()}'''
 
 # ---------- PER HARI ----------
 PER = 10
