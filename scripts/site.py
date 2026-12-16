@@ -134,6 +134,29 @@ else:
 
 
 # ---------- PELACAKAN ----------
+
+BLN3 = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des']
+def month_pager(name, items, unit):
+    """items: list of (YYYY-MM-DD, html), newest first. CSS-only month picker: one row per year, 12 cells."""
+    if not items: return ''
+    by = {}
+    for d, h in items: by.setdefault(d[:7], []).append(h)
+    ms = sorted(by, reverse=True)
+    if len(ms) == 1: return ''.join(by[ms[0]])
+    ids = {m: f'{name}{m.replace("-", "")}' for m in ms}
+    css = ''.join(f'#{i}:checked~.mps .{i}{{display:block}}#{i}:checked~.mpick label[for={i}]{{background:var(--fg);color:var(--bg);border-color:var(--fg)}}' for i in ids.values())
+    radios = ''.join(f'<input type="radio" name="{name}" id="{ids[m]}" class="hid"{" checked" if m == ms[0] else ""}>' for m in ms)
+    years = sorted({m[:4] for m in ms}, reverse=True)
+    rows = ''
+    for y in years:
+        cells = ''
+        for k in range(1, 13):
+            m = f'{y}-{k:02d}'
+            cells += f'<label for="{ids[m]}" title="{len(by[m])} {unit}">{BLN3[k-1]}</label>' if m in by else f'<span>{BLN3[k-1]}</span>'
+        rows += f'<div class="mrow"><b>{y}</b><div class="mcells">{cells}</div></div>'
+    panes = ''.join(f'<div class="mp {ids[m]}"><p class="mhd">{BLN3[int(m[5:])-1]} {m[:4]} · {len(by[m])} {unit}</p>{"".join(by[m])}</div>' for m in ms)
+    return f'<style>{css}</style>{radios}<div class="mpick">{rows}</div><div class="mps">{panes}</div>'
+
 def track_tab():
     if not I.get('track'): return '<p class="empty">Menunggu harga penutupan.</p>'
     TS = I['trackSum']
@@ -156,16 +179,10 @@ def track_tab():
             rows += f'<tr><td class="tk">{t["s"]}{" <span class=\"star\">●</span>" if t["tier"]=="sinyal" else ""}</td><td class="n">{num(t["c0"])}</td>{td}<td class="n">{num(last["c"]) if last else "–"}</td><td class="n {cls(last["r"]) if last else ""}"><b>{pct(last["r"]) if last else "–"}</b></td><td class="n">{pct(t["max"]) if t["max"] is not None else "–"}</td><td class="n {cls(last["x"]) if last else ""}">{pct(last["x"]) if last else "–"}</td></tr>'
         left = 10 - max((len(t['path']) for t in by[d]), default=0)
         st_ = 'selesai' if left <= 0 else ('mulai besok' if left == 10 else f'{left} hari lagi')
-        return f'<h3>{dl(d)} <span class="m">· {len(by[d])} saham · {st_}</span></h3><div class="scroll"><table class="trk"><thead><tr><th>Saham</th><th class="n">Masuk</th>{hdr}<th class="n">Keluar</th><th class="n">Hasil</th><th class="n">Tertinggi</th><th class="n">vs pasar</th></tr></thead><tbody>{rows}</tbody></table></div>'
-    blocks = [block(d) for d in ds]
-    per = 5; pages = [blocks[i:i + per] for i in range(0, len(blocks), per)]
-    labs = [f"{dl(ds[i])} – {dl(ds[min(i + per, len(ds)) - 1])}" for i in range(0, len(ds), per)]
-    if len(pages) > 1:
-        css = ''.join(f'#tk{k}:checked~.pgs .tk{k}{{display:block}}#tk{k}:checked~.pgnav label[for=tk{k}]{{color:var(--fg);border-color:var(--fg)}}' for k in range(len(pages)))
-        body = f'<style>{css}</style>' + ''.join(f'<input type="radio" name="tk" id="tk{k}" class="hid"{" checked" if k == 0 else ""}>' for k in range(len(pages))) + \
-            '<div class="pgnav">' + ''.join(f'<label for="tk{k}">{l}</label>' for k, l in enumerate(labs)) + '</div><div class="pgs">' + \
-            ''.join(f'<div class="pg tk{k}">{"".join(p)}</div>' for k, p in enumerate(pages)) + '</div>'
-    else: body = ''.join(blocks)
+        lasts = [t['path'][-1]['r'] for t in by[d] if t['path']]
+        avg = sum(lasts) / len(lasts) if lasts else None
+        return f'<details class="coh"{" open" if d == ds[0] else ""}><summary><span class="dd">{dl(d)}</span><span class="dm">{len(by[d])} saham · {st_}</span><span class="ch {cls(avg)}">{"rata-rata " + pct(avg) if avg is not None else "–"}</span></summary><div class="scroll"><table class="trk"><thead><tr><th>Saham</th><th class="n">Masuk</th>{hdr}<th class="n">Keluar</th><th class="n">Hasil</th><th class="n">Tertinggi</th><th class="n">vs pasar</th></tr></thead><tbody>{rows}</tbody></table></div></details>'
+    body = month_pager('tm', [(d, block(d)) for d in ds], 'daftar')
     nd = len(ds); nfin = sum(1 for d in ds if 10 - max((len(t['path']) for t in by[d]), default=0) <= 0)
     S1 = f"""<h2>Rekam jejak daftar pantau</h2><p class="sub">Semua daftar pantau sejak 30 Nov. Unggul = persentase yang naik lebih tinggi dari median 287 saham. Selisih = rata-rata kelebihan terhadap pasar.</p>
 <div class="scroll"><table><thead><tr><th>Jangka</th><th class="n">Saham</th><th class="n">Unggul</th><th class="n">Selisih vs pasar</th><th>Status</th></tr></thead><tbody>{summ}</tbody></table></div>"""
@@ -229,16 +246,7 @@ def day_block(d, first):
     return (f'<details class="day"{" open" if first else ""}><summary><span class="dd">{dl(d["day"])}</span><span class="bar"><i style="width:{bp}%"></i></span>'
             f'<span class="dm">{d["buy"]} HAKA · {d["sell"]} HAKI · {lean}</span><span class="ch {cls(m)}">{"pasar " + pct(m) if m is not None else ""}</span></summary>'
             f'<div class="body"><div class="scroll"><table><thead><tr><th>Saham</th><th class="n">HAKA</th><th class="n">HAKI</th><th class="n">Nilai HAKA</th><th class="n">Nilai HAKI</th><th class="n">Harga</th></tr></thead><tbody>{tops}</tbody></table></div>{ex}</div></details>')
-blocks = [day_block(d, i == 0) for i, d in enumerate(days)]
-pages = [blocks[i:i + PER] for i in range(0, len(blocks), PER)]
-labs = [f"{dl(days[i]['day'])} – {dl(days[min(i + PER, len(days)) - 1]['day'])}" for i in range(0, len(days), PER)]
-if len(pages) > 1:
-    pcss = ''.join(f'#pg{k}:checked~.pgs .pg{k}{{display:block}}#pg{k}:checked~.pgnav label[for=pg{k}]{{color:var(--fg);border-color:var(--fg)}}' for k in range(len(pages)))
-    DAYS = f'<style>{pcss}</style>' + ''.join(f'<input type="radio" name="pg" id="pg{k}" class="hid"{" checked" if k == 0 else ""}>' for k in range(len(pages))) + \
-        '<div class="pgnav">' + ''.join(f'<label for="pg{k}">{l}</label>' for k, l in enumerate(labs)) + '</div><div class="pgs">' + \
-        ''.join(f'<div class="pg pg{k}">{"".join(p)}</div>' for k, p in enumerate(pages)) + '</div>'
-else:
-    DAYS = ''.join(blocks)
+DAYS = month_pager('dm', [(d['day'], day_block(d, i == 0)) for i, d in enumerate(days)], 'hari bursa')
 DAILY = f'<p class="lead">Ringkasan tiap hari bursa, terbaru di atas. Batang = porsi HAKA (hijau) vs HAKI.</p>{DAYS}'
 
 # ---------- METODE ----------
@@ -302,8 +310,10 @@ tr.hl td{background:var(--soft);font-weight:600}
 .levels{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:18px 0 4px}.levels>div{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--card);font-size:13px}.levels b{display:block;font-size:14px;margin-bottom:2px}.levels span{color:var(--mute)}.levels>div:first-child{border-color:var(--pos)}
 .star{color:var(--pos);font-size:10px;vertical-align:2px}h3{font-size:14px;font-weight:600;margin:22px 0 8px}h3 .m{font-weight:400;color:var(--mute)}.trk td,.trk th{padding:7px 6px;font-size:12px;white-space:nowrap}.dim{color:var(--line)}
 .subnav{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:4px 0 20px}.subnav label{cursor:pointer;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--soft)}.subnav b{display:block;font-size:14px;font-weight:600;color:var(--mute)}.subnav span{display:block;font-size:12px;color:var(--mute)}.sp{display:none}.sp h2:first-child{margin-top:0}.next{display:inline-block;margin-top:20px;cursor:pointer;font-size:14px;color:var(--fg);border-bottom:1px solid var(--line)}
+.mpick{border:1px solid var(--line);border-radius:10px;background:var(--card);padding:8px 12px;margin-bottom:14px}.mrow{display:flex;align-items:center;gap:12px;padding:4px 0}.mrow>b{font-size:13px;width:38px;color:var(--mute);font-weight:500}.mcells{display:grid;grid-template-columns:repeat(12,1fr);gap:4px;flex:1}.mcells label,.mcells span{text-align:center;font-size:12px;padding:4px 0;border-radius:6px;border:1px solid transparent}.mcells label{cursor:pointer;border-color:var(--line);color:var(--fg)}.mcells span{color:var(--line)}.mp{display:none}.mhd{font-size:13px;color:var(--mute);margin:0 0 6px}
+.coh{border-bottom:1px solid var(--line)}.coh summary{display:grid;grid-template-columns:70px 1fr auto;gap:12px;align-items:center;padding:12px 0;cursor:pointer;list-style:none}.coh summary::-webkit-details-marker{display:none}.coh .scroll{margin-bottom:14px}
 .pgnav{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}.pgnav label{cursor:pointer;font-size:13px;padding:4px 10px;border:1px solid var(--line);border-radius:6px;color:var(--mute)}.pg{display:none}
-@media (max-width:640px){.levels{grid-template-columns:1fr}.subnav label span{display:none}.row summary{grid-template-columns:56px 1fr 60px 58px}.row summary .m{display:none}.row .body{padding-left:14px}.day summary{grid-template-columns:56px 1fr auto}.day summary .bar{display:none}}
+@media (max-width:640px){.levels{grid-template-columns:1fr}.subnav label span{display:none}.mcells{grid-template-columns:repeat(6,1fr)}.row summary{grid-template-columns:56px 1fr 60px 58px}.row summary .m{display:none}.row .body{padding-left:14px}.day summary{grid-template-columns:56px 1fr auto}.day summary .bar{display:none}}
 '''
 page = f'''<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Whale Watcher</title>
 <style>{CSS}{tcss}</style></head><body><div class="wrap">
