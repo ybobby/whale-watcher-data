@@ -143,4 +143,6 @@ import proxy as _px
 out['proxy'] = _px.run(sys.argv[1])
 import score as _sc
 out['score'] = _sc.run(sys.argv[1], prices_path)
+import insight as _ins
+out['insight'] = _ins.run(sys.argv[1], prices_path)
 json.dump(out, open(sys.argv[2], 'w'), indent=1, default=str)

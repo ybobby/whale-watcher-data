@@ -1,0 +1,178 @@
+"""Bukti dan watchlist dari log whale + harga penutupan (data/prices.csv)."""
+import json, re, csv, os, math, datetime, collections, statistics as st
+
+START = "2026-11-30"
+
+def _num(x): return float(x.replace(',', '').replace('.', ''))
+def _wib(s): return datetime.datetime.fromisoformat(s.replace('Z', '+00:00')) + datetime.timedelta(hours=7)
+
+def load_log(log):
+    F = collections.defaultdict(collections.Counter); first = {}
+    for l in open(log):
+        try: e = json.loads(l)
+        except Exception: continue
+        if e.get('type') != 'alert' or not e.get('symbol'): continue
+        t = _wib(e['at']); d = t.date().isoformat(); s = e['symbol']; h = e.get('headline', ''); k = e['kind']; f = F[(s, d)]
+        if k == 'whale':
+            dr = 'haka' if 'aggressor buy' in h else 'haki' if 'aggressor sell' in h else None
+            if not dr: continue
+            f[dr] += 1
+            if t.hour >= 14: f[dr + '_sore'] += 1
+            fa = e.get('facts') or {}
+            f['bv'] += fa.get('buyValue') or 0; f['sv'] += fa.get('sellValue') or 0
+            m = re.findall(r'\bat (\d[\d.,]*)\b', ' '.join(e.get('detail') or []))
+            if m and (s, d, dr) not in first: first[(s, d, dr)] = _num(m[0])
+        elif k == 'absorption':
+            # offer diisi ulang = penjual besar menahan; bid diisi ulang = pembeli besar menahan
+            f['wall_sell' if 'offer absorbed' in h else 'wall_buy'] += 1
+        elif k == 'book-imbalance':
+            f['book_bid' if 'bid-heavy' in h else 'book_offer'] += 1
+        elif k == 'floor-locked': f['arb'] += 1
+    return F, first
+
+def load_prices(path):
+    D = collections.defaultdict(dict)
+    if not path or not os.path.exists(path): return None
+    for r in csv.DictReader(open(path)):
+        try: D[r['symbol']][r['date']] = {k: float(r[k]) for k in ('open', 'high', 'low', 'close')}
+        except Exception: pass
+    return D
+
+def dom(f, side): return f[side] > f['haki' if side == 'haka' else 'haka']
+
+SIGNALS = [
+    ('haka', 'HAKA dominan', lambda f: dom(f, 'haka')),
+    ('haka_big', 'HAKA dominan, nilai ≥ Rp 1 M', lambda f: dom(f, 'haka') and f['bv'] >= 1e9),
+    ('haka_sore', 'HAKA dominan di sore hari', lambda f: dom(f, 'haka') and f['haka_sore'] > f['haki_sore']),
+    ('haka_wallbuy', 'HAKA dominan + pembeli besar menahan bid', lambda f: dom(f, 'haka') and f['wall_buy'] > 0),
+    ('haka_bookbid', 'HAKA dominan + antrean bid tebal', lambda f: dom(f, 'haka') and f['book_bid'] > 0),
+    ('wall_buy', 'Pembeli besar menahan bid', lambda f: f['wall_buy'] >= 2),
+    ('wall_sell', 'Penjual besar menahan offer', lambda f: f['wall_sell'] >= 2),
+    ('haki', 'HAKI dominan', lambda f: dom(f, 'haki')),
+    ('haki_sore', 'HAKI dominan di sore hari', lambda f: f['haki_sore'] > f['haka_sore']),
+]
+
+def verdict(x):
+    """x: stat D+3 dan D+1 excess."""
+    a, b = x.get('d1'), x.get('d3')
+    if not b or b['n'] < 25: return 'Data belum cukup', 'muted'
+    if b['t'] >= 2 and b['n'] >= 60: return 'Terbukti unggul', 'pos'
+    if b['t'] <= -2 or (a and a['t'] <= -2): return 'Cenderung lebih buruk', 'neg'
+    if b['t'] >= 1.5: return 'Menjanjikan, belum pasti', 'warn'
+    return 'Belum terbukti', 'muted'
+
+def run(log, prices_path):
+    F, first = load_log(log)
+    F = dict(F); F0 = collections.Counter()
+    P = load_prices(prices_path)
+    days = sorted({d for (_, d) in F if d >= START})
+    if not P:
+        return {'ready': False, 'day': days[-1] if days else None}
+    cal = sorted({d for s in P for d in P[s]}); ix = {d: i for i, d in enumerate(cal)}
+    def close(s, d): return (P.get(s) or {}).get(d, {}).get('close')
+    def ret(s, d, H):
+        i = ix.get(d)
+        if i is None or i + H >= len(cal): return None
+        a, b = close(s, d), close(s, cal[i + H])
+        return None if not a or not b else 100 * (b / a - 1)
+    mkt = {}
+    for d in cal:
+        for H in (1, 3, 5):
+            v = [r for r in (ret(s, d, H) for s in P) if r is not None]
+            if v: mkt[(d, H)] = st.median(v)
+    # bukti: return berlebih vs median semua saham
+    R = collections.defaultdict(lambda: {1: [], 3: [], 5: []})
+    for (s, d), f in F.items():
+        if d < START: continue
+        tags = ['all'] + [k for k, _, fn in SIGNALS if fn(f)]
+        for H in (1, 3, 5):
+            r = ret(s, d, H)
+            if r is None or (d, H) not in mkt: continue
+            for t in tags: R[t][H].append(r - mkt[(d, H)])
+    def stat(v):
+        if len(v) < 3: return None
+        m = st.mean(v); se = st.stdev(v) / math.sqrt(len(v)) or 1e-9
+        return {'n': len(v), 'beat': round(100 * sum(x > 0 for x in v) / len(v)), 'ex': round(m, 2), 't': round(m / se, 1)}
+    ev = []
+    for k, name, _ in SIGNALS:
+        x = {'k': k, 'name': name, 'd1': stat(R[k][1]), 'd3': stat(R[k][3]), 'd5': stat(R[k][5])}
+        x['verdict'], x['tone'] = verdict(x); ev.append(x)
+    base = {'d1': stat(R['all'][1]), 'd3': stat(R['all'][3]), 'd5': stat(R['all'][5])}
+    # entry di harga alert (gaya BSJP)
+    ent = collections.defaultdict(list)
+    for (s, d, dr), p in first.items():
+        f = F.get((s, d), F0)
+        if d < START or not dom(f, dr): continue
+        i = ix.get(d)
+        if i is None or i + 1 >= len(cal): continue
+        n1 = (P.get(s) or {}).get(cal[i + 1])
+        if not n1: continue
+        sore = f[dr + '_sore'] > 0
+        for g in (dr.upper(), dr.upper() + (' sore' if sore else ' pagi-siang')):
+            ent[g].append((100 * (n1['close'] / p - 1), 100 * (n1['high'] / p - 1)))
+    entry = []
+    for g in ('HAKA', 'HAKA sore', 'HAKA pagi-siang', 'HAKI', 'HAKI sore', 'HAKI pagi-siang'):
+        v = ent.get(g) or []
+        if len(v) < 5: continue
+        c = [a for a, _ in v]; h = [b for _, b in v]
+        entry.append({'g': g, 'n': len(v), 'up': round(100 * sum(x > 0 for x in c) / len(c)), 'down': round(100 * sum(x < 0 for x in c) / len(c)),
+                      'med': round(st.median(c), 2), 'high_med': round(st.median(h), 2), 'high2': round(100 * sum(x >= 2 for x in h) / len(h))})
+    # watchlist hari terakhir
+    d = days[-1]; i = ix.get(d); win = days[-5:]
+    wl = []; avoid = []
+    for (s, dd), f in list(F.items()):
+        if dd != d: continue
+        c = close(s, d)
+        hist = [close(s, x) for x in cal[max(0, i - 19): i + 1]] if i is not None else []
+        hist = [x for x in hist if x]
+        ma20 = st.mean(hist) if len(hist) >= 10 else None
+        hi20 = max(((P.get(s) or {}).get(x, {}).get('high', 0) for x in cal[max(0, i - 20): i]), default=0) if i else 0
+        c5 = close(s, cal[i - 5]) if i and i >= 5 else None
+        run5 = 100 * (c / c5 - 1) if c and c5 else None
+        hkd = sum(dom(F.get((s, x), F0), 'haka') for x in win); hid = sum(dom(F.get((s, x), F0), 'haki') for x in win)
+        arb = any(F.get((s, x), F0)['arb'] for x in win)
+        checks = [
+            ('HAKA dominan hari ini', dom(f, 'haka')),
+            ('Nilai HAKA ≥ Rp 1 M', f['bv'] >= 1e9),
+            (f'HAKA dominan {hkd} dari 5 hari', hkd >= 2),
+            ('Tidak ada HAKI dominan 5 hari', hid == 0),
+            ('Harga di atas rata-rata 20 hari', bool(c and ma20 and c > ma20)),
+            ('Dekat harga tertinggi 20 hari', bool(c and hi20 and c >= 0.95 * hi20)),
+        ]
+        flags = []
+        if arb: flags.append('Pernah terkunci ARB minggu ini')
+        if run5 is not None and run5 > 15: flags.append(f'Sudah naik {run5:.0f}% dalam 5 hari')
+        if f['haki_sore'] > f['haka_sore']: flags.append('HAKI dominan di sore hari')
+        if f['wall_sell'] >= 2: flags.append('Penjual besar menahan offer')
+        sc = sum(ok for _, ok in checks)
+        row = {'s': s, 'score': sc, 'checks': checks, 'flags': flags, 'close': c, 'run5': None if run5 is None else round(run5, 1),
+               'bv': f['bv'], 'sv': f['sv'], 'hk': f['haka'], 'hi': f['haki']}
+        if dom(f, 'haka') and not arb and sc >= 4: wl.append(row)
+        elif dom(f, 'haki') and (f['haki_sore'] > f['haka_sore'] or hid >= 2): avoid.append(row)
+    wl.sort(key=lambda r: (-r['score'], len(r['flags']), -r['bv']))
+    avoid.sort(key=lambda r: -r['sv'])
+    # grid harga emiten x hari (close asli)
+    cnt = collections.Counter(s for (s, x) in F if x >= START and (F[(s, x)]['haka'] or F[(s, x)]['haki']))
+    gd = days[-10:]; grid = []
+    for s, _ in cnt.most_common(30):
+        cells = []
+        for x in gd:
+            f = F.get((s, x)) or collections.Counter(); j = ix.get(x)
+            ch = None
+            if j and close(s, x) and close(s, cal[j - 1]): ch = round(100 * (close(s, x) / close(s, cal[j - 1]) - 1), 1)
+            cells.append({'d': x, 'b': f['haka'], 's': f['haki'], 'chg': ch})
+        a, b = close(s, gd[0]), close(s, gd[-1])
+        grid.append({'s': s, 'cells': cells, 'tot': round(100 * (b / a - 1), 1) if a and b else None,
+                     'b': sum(c['b'] for c in cells), 'sx': sum(c['s'] for c in cells)})
+    mk = [{'d': x, 'm': round(mkt[(cal[ix[x] - 1], 1)], 2)} for x in days if x in ix and ix[x] > 0 and (cal[ix[x] - 1], 1) in mkt]
+    return {'ready': True, 'day': d, 'priceLast': cal[-1], 'nsym': len(P), 'ndays': len(days), 'evidence': ev, 'base': base,
+            'entry': entry, 'watch': wl[:8], 'avoid': avoid[:10], 'grid': grid, 'gridDays': gd, 'market': mk}
+
+if __name__ == '__main__':
+    import sys
+    r = run(sys.argv[1], sys.argv[2])
+    for x in r['evidence']: print(x['name'], x['d1'], x['d3'], x['verdict'])
+    print(r['base']); [print(e) for e in r['entry']]
+    for w in r['watch']: print(w['s'], w['score'], w['run5'], [c for c, ok in w['checks'] if ok], w['flags'])
+    print('avoid', [(a['s'], a['flags']) for a in r['avoid']])
+    print(r['market'])

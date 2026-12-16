@@ -1,0 +1,243 @@
+"""data.json -> public/index.html. Tampilan bersih, tanpa skrip."""
+import json, sys, html, os
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import insight as INS
+
+D = json.load(open(sys.argv[1])); OUT = sys.argv[2]
+I = D.get('insight') or {'ready': False}
+E = html.escape
+BULAN = 'Jan Feb Mar Apr Mei Jun Jul Agu Sep Okt Nov Des'.split()
+def dl(d): return f"{int(d[8:])} {BULAN[int(d[5:7]) - 1]}"
+def idr(v):
+    a = abs(v)
+    if a >= 1e12: return f"Rp {a/1e12:.1f} T".replace('.', ',')
+    if a >= 1e9: return f"Rp {a/1e9:.1f} M".replace('.', ',')
+    if a >= 1e6: return f"Rp {a/1e6:.0f} jt"
+    return f"Rp {a:,.0f}".replace(',', '.')
+def pct(v, sign=True):
+    if v is None: return '–'
+    return (f"{v:+.1f}%" if sign else f"{v:.0f}%").replace('.', ',')
+def num(v): return f"{int(round(v)):,}".replace(',', '.') if v else '–'
+def cls(v): return '' if v is None or abs(v) < 0.05 else ('pos' if v > 0 else 'neg')
+
+P = INS.load_prices(os.path.join(os.path.dirname(os.path.abspath(sys.argv[1])), 'prices.csv')) if False else None
+PP = INS.load_prices(sys.argv[3]) if len(sys.argv) > 3 else None
+def chg(s, d):
+    if not PP or s not in PP: return None
+    ds = sorted(PP[s]); 
+    if d not in PP[s]: return None
+    i = ds.index(d)
+    if i == 0: return None
+    return 100 * (PP[s][d]['close'] / PP[s][ds[i - 1]]['close'] - 1)
+
+day = D['daily'][-1]
+proven = [x for x in I.get('evidence', []) if x['tone'] == 'pos']
+
+# ---------- HARI INI ----------
+def lead():
+    if not I['ready']:
+        return 'Harga penutupan belum masuk, jadi sinyal belum bisa diuji. Daftar di bawah hanya berdasarkan perilaku whale.'
+    if proven:
+        return 'Sinyal yang sudah terbukti unggul: ' + ', '.join(x['name'] for x in proven) + '.'
+    n = I['ndays']
+    return (f"Dari {n} hari bursa yang terekam, belum ada sinyal whale yang terbukti mengalahkan pasar. "
+            "Daftar pantau di bawah adalah saham dengan perilaku whale paling kuat hari ini, belum sinyal beli.")
+
+def watch_rows(rows, kind):
+    if not rows: return f'<p class="empty">{"Tidak ada saham yang memenuhi minimal 4 dari 6 syarat hari ini." if kind=="w" else "Tidak ada."}</p>'
+    o = []
+    for r in rows:
+        if kind == 'w':
+            dots = ''.join(f'<i class="dot {"on" if ok else ""}" title="{E(t)}"></i>' for t, ok in r['checks'])
+            okt = ''.join(f'<li>{E(t)}</li>' for t, ok in r['checks'] if ok)
+            fl = ''.join(f'<li class="warn">{E(t)}</li>' for t in r['flags'])
+            o.append(f'<details class="row"><summary><span class="tk">{r["s"]}</span><span class="dots">{dots}</span><span class="m">{r["score"]}/6</span>'
+                     f'<span class="px">{num(r["close"])}</span><span class="ch {cls(r["run5"])}">{pct(r["run5"])}</span></summary>'
+                     f'<div class="body"><ul class="ok">{okt}</ul>{"<ul>"+fl+"</ul>" if fl else ""}<p class="meta">Hari ini {r["hk"]} HAKA ({idr(r["bv"])}) dan {r["hi"]} HAKI ({idr(r["sv"])}).</p></div></details>')
+        else:
+            why = ', '.join(r['flags']) or 'HAKI dominan 2 hari atau lebih dalam 5 hari'
+            o.append(f'<div class="row flat"><span class="tk">{r["s"]}</span><span class="why">{E(why)}</span><span class="px">{num(r["close"])}</span><span class="ch {cls(r["run5"])}">{pct(r["run5"])}</span></div>')
+    return ''.join(o)
+
+tot = day['buy'] + day['sell']
+mk_today = I['market'][-1]['m'] if I.get('market') else None
+stats = f'''<div class="stats">
+<div><span class="l">Pasar {dl(day["day"])}</span><span class="v {cls(mk_today)}">{pct(mk_today)}</span><span class="s">median perubahan 287 saham</span></div>
+<div><span class="l">Whale hari ini</span><span class="v">{day["buy"]} <small>HAKA</small> · {day["sell"]} <small>HAKI</small></span><span class="s">{idr(day["buyVal"])} beli vs {idr(day["sellVal"])} jual</span></div>
+<div><span class="l">Sinyal terbukti unggul</span><span class="v">{len(proven)}</span><span class="s">dari {len(I.get("evidence", []))} sinyal yang diuji</span></div>
+</div>'''
+TODAY = f'''<p class="lead">{E(lead())}</p>{stats}
+<h2>Daftar pantau</h2><p class="sub">HAKA dominan hari ini, memenuhi minimal 4 dari 6 syarat, tidak pernah ARB minggu ini. Titik = syarat terpenuhi. Kolom kanan: harga penutupan dan perubahan 5 hari. Klik baris untuk rincian.</p>
+<div class="legend6"><span>1 HAKA dominan hari ini</span><span>2 Nilai HAKA ≥ Rp 1 M</span><span>3 HAKA dominan ≥ 2 dari 5 hari</span><span>4 Tanpa HAKI dominan 5 hari</span><span>5 Di atas rata-rata 20 hari</span><span>6 Dekat tertinggi 20 hari</span></div>
+<div class="list">{watch_rows(I.get("watch", []), "w")}</div>
+<h2>Hindari dulu</h2><p class="sub">HAKI dominan hari ini, dan HAKI dominan di sore hari atau 2 hari atau lebih minggu ini.</p>
+<div class="list">{watch_rows(I.get("avoid", []), "a")}</div>'''
+
+# ---------- BUKTI ----------
+def ev_rows():
+    o = []
+    for x in I.get('evidence', []):
+        a, b = x['d1'], x['d3']
+        o.append(f'<tr><td>{E(x["name"])}</td><td class="n">{b["n"] if b else 0}</td><td class="n">{pct(b["beat"], False) if b else "–"}</td>'
+                 f'<td class="n {cls(a["ex"]) if a else ""}">{pct(a["ex"]) if a else "–"}</td><td class="n {cls(b["ex"]) if b else ""}">{pct(b["ex"]) if b else "–"}</td>'
+                 f'<td><span class="pill {x["tone"]}">{x["verdict"]}</span></td></tr>')
+    return ''.join(o)
+
+def entry_rows():
+    return ''.join(f'<tr><td>{E(e["g"])}</td><td class="n">{e["n"]}</td><td class="n">{e["up"]}%</td><td class="n">{e["down"]}%</td><td class="n {cls(e["med"])}">{pct(e["med"])}</td><td class="n">{pct(e["high_med"])}</td><td class="n">{e["high2"]}%</td></tr>' for e in I.get('entry', []))
+
+def bullets():
+    out = []
+    ent = {e['g']: e for e in I.get('entry', [])}
+    hk, hi = ent.get('HAKA'), ent.get('HAKI')
+    if hk and hi:
+        out.append(f"Masuk di harga alert HAKA lalu jual di penutupan besok: naik di {hk['up']}% kasus, turun di {hk['down']}% kasus, median {pct(hk['med'])}. Untuk HAKI: naik {hi['up']}%, turun {hi['down']}%, median {pct(hi['med'])}. HAKA sedikit lebih baik dari HAKI, tapi belum cukup untuk jadi sinyal beli sendiri.")
+    hs = ent.get('HAKI sore')
+    if hs: out.append(f"Yang paling konsisten adalah sisi hindari: setelah HAKI dominan di sore hari, harga besoknya turun di {hs['down']}% kasus (n={hs['n']}).")
+    best = max(I.get('evidence', []), key=lambda x: (x['d3'] or {}).get('t', -9), default=None)
+    if best and best['d3']: out.append(f"Sinyal paling menjanjikan sejauh ini: {best['name']}, rata-rata {pct(best['d3']['ex'])} di atas pasar dalam 3 hari, tapi baru {best['d3']['n']} kejadian.")
+    b = I.get('base', {}).get('d5')
+    if b: out.append(f"Secara umum, saham yang memicu alert whale justru sedikit kalah dari pasar dalam 5 hari ({pct(b['ex'])}). Alert whale menandai saham yang ramai, bukan otomatis saham yang akan naik.")
+    return ''.join(f'<li>{E(x)}</li>' for x in out)
+
+def market_chart():
+    mk = I.get('market') or []; wd = {w['day']: w for w in D['whaleDay']}
+    if not mk: return ''
+    W, H, pl, pb = 680, 220, 36, 26; n = len(mk); bw = (W - pl) / n
+    mx = max(max(wd.get(m['d'], {}).get('buy', 0), wd.get(m['d'], {}).get('sell', 0)) for m in mk) or 1
+    mm = max(abs(m['m']) for m in mk) or 1; mid = (H - pb) / 2
+    o = [f'<svg viewBox="0 0 {W} {H}" class="chart" role="img" aria-label="Whale dan pasar per hari">']
+    o.append(f'<line x1="{pl}" x2="{W}" y1="{mid:.1f}" y2="{mid:.1f}" class="axis"/>')
+    for i, m in enumerate(mk):
+        w = wd.get(m['d'], {'buy': 0, 'sell': 0}); x = pl + i * bw
+        hb = (mid - 8) * w['buy'] / mx; hs = (mid - 8) * w['sell'] / mx
+        o.append(f'<rect x="{x+bw*0.2:.1f}" y="{mid-hb:.1f}" width="{bw*0.28:.1f}" height="{hb:.1f}" class="b"><title>{dl(m["d"])}: {w["buy"]} HAKA</title></rect>')
+        o.append(f'<rect x="{x+bw*0.52:.1f}" y="{mid:.1f}" width="{bw*0.28:.1f}" height="{hs:.1f}" class="s"><title>{dl(m["d"])}: {w["sell"]} HAKI</title></rect>')
+        o.append(f'<text x="{x+bw/2:.1f}" y="{H-8}" class="tl" text-anchor="middle">{dl(m["d"])}</text>')
+    pts = ' '.join(f'{pl+i*bw+bw/2:.1f},{mid - (mid-8)*m["m"]/mm:.1f}' for i, m in enumerate(mk))
+    o.append(f'<polyline points="{pts}" class="ln"/>')
+    for i, m in enumerate(mk):
+        o.append(f'<circle cx="{pl+i*bw+bw/2:.1f}" cy="{mid - (mid-8)*m["m"]/mm:.1f}" r="3" class="pt"><title>{dl(m["d"])}: pasar {pct(m["m"])}</title></circle>')
+    o.append('</svg>')
+    return ''.join(o) + '<div class="keys"><span><i class="b"></i>HAKA (atas)</span><span><i class="s"></i>HAKI (bawah)</span><span><i class="ln"></i>Median perubahan semua saham</span></div>'
+
+if I['ready']:
+    PROOF = f'''<p class="lead">Setiap sinyal diuji: apakah saham yang kena sinyal naik lebih banyak dari median semua saham di hari yang sama. Dengan begitu pasar yang sedang turun tidak membuat semua sinyal terlihat buruk.</p>
+<ul class="bul">{bullets()}</ul>
+<h2>Sinyal vs pasar</h2><p class="sub">Unggul = persentase kejadian yang naik lebih tinggi dari pasar dalam 3 hari. Selisih = rata-rata kelebihan terhadap pasar. Status "terbukti" butuh minimal 60 kejadian dan hasil yang konsisten.</p>
+<div class="scroll"><table><thead><tr><th>Sinyal di hari itu</th><th class="n">Kejadian</th><th class="n">Unggul 3 hari</th><th class="n">Selisih besok</th><th class="n">Selisih 3 hari</th><th>Status</th></tr></thead><tbody>{ev_rows()}</tbody></table></div>
+<h2>Kalau beli di harga alert</h2><p class="sub">Beli di harga print whale pertama hari itu, lalu lihat harga besoknya. Gaya BSJP. "Tertinggi besok" = median kenaikan ke harga tertinggi besok; "≥ 2%" = seberapa sering harga tertinggi besok minimal 2% di atas harga beli.</p>
+<div class="scroll"><table><thead><tr><th>Dominan</th><th class="n">Kejadian</th><th class="n">Tutup besok naik</th><th class="n">Turun</th><th class="n">Median</th><th class="n">Tertinggi besok</th><th class="n">≥ 2%</th></tr></thead><tbody>{entry_rows()}</tbody></table></div>
+<h2>Whale dan pasar per hari</h2>{market_chart()}'''
+else:
+    PROOF = '<p class="lead">Menunggu harga penutupan dari Mac.</p>'
+
+# ---------- PER SAHAM ----------
+def grid():
+    if not I.get('grid'): return '<p class="empty">Menunggu harga penutupan.</p>'
+    hdr = ''.join(f'<th class="n">{dl(d)}</th>' for d in I['gridDays'])
+    rows = []
+    for g in I['grid']:
+        td = ''
+        for c in g['cells']:
+            side = 'hb' if c['b'] > c['s'] else 'hs' if c['s'] > c['b'] else ''
+            mark = ('▲' * min(c['b'], 3) if c['b'] > c['s'] else '▼' * min(c['s'], 3) if c['s'] > c['b'] else ('•' if c['b'] else ''))
+            td += f'<td class="n {side}" title="{c["b"]} HAKA, {c["s"]} HAKI"><span class="mk">{mark}</span><span class="{cls(c["chg"])}">{pct(c["chg"]) if c["chg"] is not None else ""}</span></td>'
+        rows.append(f'<tr><td class="tk">{g["s"]}</td>{td}<td class="n {cls(g["tot"])}"><b>{pct(g["tot"])}</b></td></tr>')
+    return f'<div class="scroll"><table class="grid"><thead><tr><th>Saham</th>{hdr}<th class="n">Total</th></tr></thead><tbody>{"".join(rows)}</tbody></table></div>'
+STOCK = f'''<p class="lead">30 saham dengan whale paling sering, {len(I.get("gridDays", []))} hari bursa terakhir. Sel hijau = HAKA dominan hari itu, merah = HAKI dominan. Angka = perubahan harga penutupan hari itu.</p>{grid()}'''
+
+# ---------- PER HARI ----------
+PER = 10
+days = [d for d in reversed(D['daily']) if not (d['whale'] == 0 and d['alerts'] < 30)]
+mkd = {m['d']: m['m'] for m in I.get('market', [])}
+def day_block(d, first):
+    tot = d['buy'] + d['sell']; bp = round(100 * d['buy'] / tot) if tot else 50
+    lean = 'HAKA dominan' if bp >= 60 else 'HAKI dominan' if bp <= 40 else 'seimbang'
+    tops = ''.join(f'<tr><td class="tk">{t["s"]}</td><td class="n">{t["b"]}</td><td class="n">{t["sx"]}</td><td class="n">{idr(t["bv"]) if t["bv"] else "–"}</td><td class="n">{idr(t["sv"]) if t["sv"] else "–"}</td><td class="n {cls(chg(t["s"], d["day"]))}">{pct(chg(t["s"], d["day"]))}</td></tr>' for t in d['top'])
+    extra = []
+    if d['new']: extra.append(('Baru muncul', ', '.join(d['new'])))
+    if d['absBid']: extra.append(('Pembeli besar menahan bid', ', '.join(d['absBid'])))
+    if d['absOffer']: extra.append(('Penjual besar menahan offer', ', '.join(d['absOffer'])))
+    if d['floor']: extra.append(('Terkunci ARB', ', '.join(d['floor'])))
+    ex = ''.join(f'<p class="meta"><b>{k}:</b> {E(v)}</p>' for k, v in extra)
+    m = mkd.get(d['day'])
+    return (f'<details class="day"{" open" if first else ""}><summary><span class="dd">{dl(d["day"])}</span><span class="bar"><i style="width:{bp}%"></i></span>'
+            f'<span class="dm">{d["buy"]} HAKA · {d["sell"]} HAKI · {lean}</span><span class="ch {cls(m)}">{"pasar " + pct(m) if m is not None else ""}</span></summary>'
+            f'<div class="body"><div class="scroll"><table><thead><tr><th>Saham</th><th class="n">HAKA</th><th class="n">HAKI</th><th class="n">Nilai HAKA</th><th class="n">Nilai HAKI</th><th class="n">Harga</th></tr></thead><tbody>{tops}</tbody></table></div>{ex}</div></details>')
+blocks = [day_block(d, i == 0) for i, d in enumerate(days)]
+pages = [blocks[i:i + PER] for i in range(0, len(blocks), PER)]
+labs = [f"{dl(days[i]['day'])} – {dl(days[min(i + PER, len(days)) - 1]['day'])}" for i in range(0, len(days), PER)]
+if len(pages) > 1:
+    pcss = ''.join(f'#pg{k}:checked~.pgs .pg{k}{{display:block}}#pg{k}:checked~.pgnav label[for=pg{k}]{{color:var(--fg);border-color:var(--fg)}}' for k in range(len(pages)))
+    DAYS = f'<style>{pcss}</style>' + ''.join(f'<input type="radio" name="pg" id="pg{k}" class="hid"{" checked" if k == 0 else ""}>' for k in range(len(pages))) + \
+        '<div class="pgnav">' + ''.join(f'<label for="pg{k}">{l}</label>' for k, l in enumerate(labs)) + '</div><div class="pgs">' + \
+        ''.join(f'<div class="pg pg{k}">{"".join(p)}</div>' for k, p in enumerate(pages)) + '</div>'
+else:
+    DAYS = ''.join(blocks)
+DAILY = f'<p class="lead">Ringkasan tiap hari bursa, terbaru di atas. Batang = porsi HAKA (hijau) vs HAKI.</p>{DAYS}'
+
+# ---------- METODE ----------
+K = D['kpi']
+METHOD = f'''<ul class="bul">
+<li>Sumber: log whale-watcher ({num(K["alerts"])} alert setelah duplikat dibuang, {num(K["dup"])} duplikat) dan harga penutupan harian {I.get("nsym", 0)} saham dari Stockbit, sampai {dl(I["priceLast"]) if I.get("priceLast") else "–"}.</li>
+<li>Analisa hanya memakai data sejak 30 Nov, karena ambang whale dinaikkan pada 29 dan 30 Nov. Data sebelumnya tidak sebanding.</li>
+<li>HAKA atau HAKI dominan = jumlah print besar sisi itu lebih banyak hari itu. Sore = pukul 14:00 ke atas.</li>
+<li>"Pembeli besar menahan bid" = bid terus diisi ulang walau dimakan jual kecil. "Penjual besar menahan offer" = offer terus diisi ulang walau dimakan beli kecil.</li>
+<li>Semua hasil dibandingkan dengan median perubahan 287 saham di hari yang sama. Status "terbukti" butuh minimal 60 kejadian dengan hasil konsisten (t ≥ 2). Banyak sinyal diuji sekaligus, jadi satu hasil bagus dengan data sedikit bisa kebetulan.</li>
+<li>Catatan data: 8 Des hanya terekam setengah hari. 2 sampai 4 Des sempat ada dua watcher berjalan bersamaan; duplikatnya sudah dibuang.</li>
+<li>Halaman ini alat bantu, bukan saran investasi. Cocokkan dengan chart dan broker summary sebelum masuk.</li>
+</ul>'''
+
+TABS = [('today', 'Hari ini', TODAY), ('proof', 'Bukti', PROOF), ('stock', 'Per saham', STOCK), ('daily', 'Per hari', DAILY), ('method', 'Metode', METHOD)]
+tcss = ''.join(f'#t-{k}:checked~main .p-{k}{{display:block}}#t-{k}:checked~nav label[for=t-{k}]{{color:var(--fg);border-bottom-color:var(--fg)}}' for k, _, _ in TABS)
+radios = ''.join(f'<input type="radio" name="tab" id="t-{k}" class="hid"{" checked" if i == 0 else ""}>' for i, (k, _, _) in enumerate(TABS))
+nav = '<nav>' + ''.join(f'<label for="t-{k}">{n}</label>' for k, n, _ in TABS) + '</nav>'
+panels = ''.join(f'<section class="p p-{k}">{b}</section>' for k, _, b in TABS)
+
+CSS = '''
+:root{color-scheme:light;--bg:#fbfbfa;--card:#fff;--fg:#1a1a1a;--mute:#6b6b6b;--line:#e7e6e3;--soft:#f3f2ef;--pos:#0f7b3e;--neg:#c2362f;--posbg:#e8f4ec;--negbg:#fbeceb;--warn:#a86a00;--warnbg:#fbf3e3}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#111;--card:#171717;--fg:#ececec;--mute:#9a9a9a;--line:#2a2a2a;--soft:#1f1f1f;--pos:#3fbf74;--neg:#ef6b62;--posbg:#16271d;--negbg:#2c1a19;--warn:#e0a63a;--warnbg:#2a2215}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#111;--card:#171717;--fg:#ececec;--mute:#9a9a9a;--line:#2a2a2a;--soft:#1f1f1f;--pos:#3fbf74;--neg:#ef6b62;--posbg:#16271d;--negbg:#2c1a19;--warn:#e0a63a;--warnbg:#2a2215}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+.wrap{max-width:920px;margin:0 auto;padding:28px 16px 64px}
+header h1{font-size:22px;font-weight:600;margin:0;letter-spacing:-.01em}header p{margin:4px 0 0;color:var(--mute);font-size:13px}
+.hid{position:absolute;opacity:0;pointer-events:none}
+nav{position:sticky;top:0;z-index:5;background:var(--bg);display:flex;gap:22px;border-bottom:1px solid var(--line);margin:20px 0 24px;overflow-x:auto}
+nav label{cursor:pointer;padding:12px 0;color:var(--mute);font-size:14px;border-bottom:2px solid transparent;white-space:nowrap}
+.p{display:none}
+h2{font-size:16px;font-weight:600;margin:32px 0 4px}
+.lead{font-size:16px;margin:0 0 18px;max-width:70ch}
+.sub{color:var(--mute);font-size:13px;margin:0 0 12px;max-width:75ch}
+.empty{color:var(--mute);font-size:14px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.stats>div{background:var(--card);padding:14px 16px;display:flex;flex-direction:column}
+.stats .l{font-size:12px;color:var(--mute)}.stats .v{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}.stats .v small{font-size:12px;font-weight:400;color:var(--mute)}.stats .s{font-size:12px;color:var(--mute)}
+.legend6{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--mute);margin-bottom:8px}
+.list{border:1px solid var(--line);border-radius:10px;background:var(--card);overflow:hidden}
+.row{border-top:1px solid var(--line)}.row:first-child{border-top:0}
+.row summary,.row.flat{display:grid;grid-template-columns:70px 1fr 44px 72px 64px;align-items:center;gap:10px;padding:11px 14px;cursor:pointer;list-style:none}
+.row.flat{grid-template-columns:70px 1fr 72px 64px;cursor:default}
+.row summary::-webkit-details-marker,.day summary::-webkit-details-marker{display:none}
+.tk{font-weight:600;letter-spacing:.02em}.m{font-size:12px;color:var(--mute)}.px,.ch,.n{text-align:right;font-variant-numeric:tabular-nums}.why{font-size:13px;color:var(--mute)}
+.dots{display:flex;gap:5px}.dot{width:9px;height:9px;border-radius:50%;border:1.5px solid var(--line);display:inline-block}.dot.on{background:var(--pos);border-color:var(--pos)}
+.row .body,.day .body{padding:0 14px 14px 94px;font-size:14px}.row ul{margin:0;padding-left:18px}.row li.warn{color:var(--warn)}.meta{color:var(--mute);font-size:13px;margin:6px 0 0}
+.pos{color:var(--pos)}.neg{color:var(--neg)}
+table{width:100%;border-collapse:collapse;font-size:14px}th{font-weight:500;color:var(--mute);font-size:12px;text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}td{padding:9px 10px;border-bottom:1px solid var(--line)}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--card)}.scroll tr:last-child td{border-bottom:0}
+.pill{font-size:12px;padding:2px 8px;border-radius:999px;white-space:nowrap;background:var(--soft);color:var(--mute)}.pill.pos{background:var(--posbg);color:var(--pos)}.pill.neg{background:var(--negbg);color:var(--neg)}.pill.warn{background:var(--warnbg);color:var(--warn)}
+.bul{padding-left:18px;margin:0;max-width:75ch}.bul li{margin:8px 0}
+.chart{width:100%;height:auto;margin-top:8px}.chart .axis{stroke:var(--line)}.chart .b{fill:var(--pos);opacity:.75}.chart .s{fill:var(--neg);opacity:.75}.chart .ln{fill:none;stroke:var(--fg);stroke-width:1.5}.chart .pt{fill:var(--fg)}.chart .tl{font-size:10px;fill:var(--mute)}
+.keys{display:flex;gap:16px;font-size:12px;color:var(--mute);margin-top:4px}.keys i{display:inline-block;width:10px;height:10px;margin-right:5px;vertical-align:-1px;border-radius:2px}.keys i.b{background:var(--pos)}.keys i.s{background:var(--neg)}.keys i.ln{height:2px;background:var(--fg);vertical-align:3px}
+.grid td,.grid th{padding:7px 6px;font-size:12px;white-space:nowrap}.grid td.hb{background:var(--posbg)}.grid td.hs{background:var(--negbg)}.grid .mk{display:block;font-size:9px;letter-spacing:-1px;color:var(--mute)}
+.day{border-bottom:1px solid var(--line)}.day summary{display:grid;grid-template-columns:64px 90px 1fr auto;gap:12px;align-items:center;padding:12px 0;cursor:pointer;list-style:none}
+.dd{font-weight:600}.dm{font-size:13px;color:var(--mute)}.bar{height:6px;background:var(--negbg);border-radius:3px;overflow:hidden}.bar i{display:block;height:100%;background:var(--pos)}
+.day .body{padding:0 0 14px}
+.pgnav{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}.pgnav label{cursor:pointer;font-size:13px;padding:4px 10px;border:1px solid var(--line);border-radius:6px;color:var(--mute)}.pg{display:none}
+@media (max-width:640px){.stats{grid-template-columns:1fr}.row summary{grid-template-columns:56px 1fr 60px 58px}.row summary .m{display:none}.row .body{padding-left:14px}.day summary{grid-template-columns:56px 1fr auto}.day summary .bar{display:none}}
+'''
+page = f'''<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Whale Watcher</title>
+<style>{CSS}{tcss}</style></head><body><div class="wrap">
+<header><h1>Whale Watcher</h1><p>Alert sampai {dl(D["kpi"]["last"])} · harga penutupan sampai {dl(I["priceLast"]) if I.get("priceLast") else "belum ada"} · {I.get("ndays", 0)} hari bursa dianalisa</p></header>
+{radios}{nav}<main>{panels}</main></div></body></html>'''
+open(OUT, 'w').write(page)
