@@ -18,3 +18,7 @@ launchctl load ~/Library/LaunchAgents/com.tradewithalfey.whalelog.plist
 ```
 
 Mac harus menyala dan online pukul 16:05. Kalau sedang tidur, launchd menjalankannya saat Mac bangun.
+
+## Vercel
+
+Repo ini sudah berisi `vercel.json` dan `build.sh`. Import repo di Vercel (framework: Other, tanpa ubah setting), lalu setiap push log dari Mac otomatis memicu build ulang dan dashboard di Vercel ikut terbarui.
