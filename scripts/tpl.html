@@ -72,8 +72,27 @@ summary::before{content:"▸";color:var(--text-secondary)}details[open] summary:
 .dd{font-weight:600;min-width:64px}.ds{color:var(--text-secondary)}.tb{color:var(--buy)}.ts{color:var(--sell)}
 .dbar{display:flex;width:120px;height:8px;border-radius:4px;overflow:hidden;margin-left:auto}.dbar i{display:block;height:100%}
 .dbody{padding:8px 0 4px 18px;font-size:14px;line-height:1.5}.dbody p{margin:4px 0}.dbody .x{color:var(--text-secondary)}.dbody .x b{color:var(--text-primary)}
+.tabin{position:absolute;opacity:0;pointer-events:none}
+.tabs{position:sticky;top:0;z-index:5;display:flex;gap:6px;overflow-x:auto;padding:10px 0;margin-bottom:6px;background:var(--bg,Canvas);-webkit-overflow-scrolling:touch}
+.tabs label{flex:none;cursor:pointer;font-size:14px;padding:7px 14px;border-radius:999px;border:1px solid var(--border);color:var(--text-secondary);white-space:nowrap}
+.panel{display:none}
+#t-ring:checked~.panels .p-ring{display:block}#t-ring:checked~.tabs label[for=t-ring]{background:var(--accent);border-color:var(--accent);color:#fff}
+#t-sig:checked~.panels .p-sig{display:block}#t-sig:checked~.tabs label[for=t-sig]{background:var(--accent);border-color:var(--accent);color:#fff}
+#t-hari:checked~.panels .p-hari{display:block}#t-hari:checked~.tabs label[for=t-hari]{background:var(--accent);border-color:var(--accent);color:#fff}
+#t-whale:checked~.panels .p-whale{display:block}#t-whale:checked~.tabs label[for=t-whale]{background:var(--accent);border-color:var(--accent);color:#fff}
+#t-ant:checked~.panels .p-ant{display:block}#t-ant:checked~.tabs label[for=t-ant]{background:var(--accent);border-color:var(--accent);color:#fff}
+#t-cat:checked~.panels .p-cat{display:block}#t-cat:checked~.tabs label[for=t-cat]{background:var(--accent);border-color:var(--accent);color:#fff}
 </style>
 <main class="wrap">
+<input type="radio" name="tab" id="t-ring" class="tabin" checked>
+<input type="radio" name="tab" id="t-sig" class="tabin">
+<input type="radio" name="tab" id="t-hari" class="tabin">
+<input type="radio" name="tab" id="t-whale" class="tabin">
+<input type="radio" name="tab" id="t-ant" class="tabin">
+<input type="radio" name="tab" id="t-cat" class="tabin">
+<nav class="tabs"><label for="t-ring">Ringkasan</label><label for="t-sig">Setelah sinyal</label><label for="t-hari">Per hari</label><label for="t-whale">Whale</label><label for="t-ant">Antrean & ARB</label><label for="t-cat">Catatan</label></nav>
+<div class="panels">
+<div class="panel p-ring">
 <section class="kpis">
 <div class="kpi"><div class="l">Total alert (tanpa duplikat)</div><div class="v">{{KPI_ALERTS}}</div><div class="s">{{KPI_SENT}} terkirim ke Telegram, {{KPI_LOG}} hanya log</div></div>
 <div class="kpi"><div class="l">Whale terkonfirmasi</div><div class="v">{{KPI_WHALE}}</div><div class="s">+ {{KPI_FOL}} pesan lanjutan · di {{KPI_WSYM}} saham</div></div>
@@ -88,17 +107,34 @@ summary::before{content:"▸";color:var(--text-secondary)}details[open] summary:
 </section>
 
 <section class="card">
-<h2>📈 Apa yang terjadi setelah sinyal?</h2>
-<p class="sub">Persentase saham yang harganya naik sesudah sinyal, dibanding hari biasa (garis putus-putus). Breakout = harga tutup menembus harga tertinggi 20 hari sebelumnya, dalam 5 hari bursa.</p>
-{{STUDY}}
-</section>
-
-<section class="card">
 <h2>🔁 Sinyal beruntun sampai hari terakhir</h2>
 <p class="sub">Saham yang kena HAKA (hijau) atau HAKI (merah) di hari-hari bursa berturut-turut, terhitung sampai hari terakhir di log.</p>
 <div class="chips">{{STREAK}}</div>
 </section>
+</div>
+<div class="panel p-sig">
+<section class="card">
+<h2>📈 Apa yang terjadi setelah sinyal?</h2>
+<p class="sub">Persentase saham yang harganya naik sesudah sinyal, dibanding hari biasa (garis putus-putus). Breakout = harga tutup menembus harga tertinggi 20 hari sebelumnya, dalam 5 hari bursa.</p>
+{{STUDY}}
+</section>
+</div>
+<div class="panel p-hari">
+<section class="card">
+<h2>🗓️ Rincian per hari</h2>
+<p class="sub">Klik tanggal untuk membuka. Hari terbaru di atas.</p>
+{{DAILY}}
+</section>
 
+<section class="card">
+<h2>Tabel per hari</h2>
+<div class="scroll"><table>
+<thead><tr><th>Tanggal</th><th>Whale</th><th>HAKA</th><th>HAKI</th><th>🧽 Serap</th><th>📚 Book</th><th>🧱 Wall</th><th>Lainnya</th></tr></thead>
+<tbody>{{ROWS}}</tbody>
+</table></div>
+</section>
+</div>
+<div class="panel p-whale">
 <section class="card">
 <h2>🐋 Whale per hari: HAKA vs HAKI</h2>
 <p class="sub">Transaksi tunggal atau sapuan besar yang lolos konfirmasi running trade. Arah = sisi agresor, bukan identitas pembeli.</p>
@@ -142,7 +178,8 @@ summary::before{content:"▸";color:var(--text-secondary)}details[open] summary:
 {{C_NETS}}
 </section>
 </div>
-
+</div>
+<div class="panel p-ant">
 <section class="card">
 <h2>🧽 Antrean terserap transaksi kecil</h2>
 <p class="sub">Uji coba sejak 30 Nov. Total {{ABS_OFFER}} kali tembok jual menyerap beli kecil, {{ABS_BID}} kali antrean beli menyerap jual kecil. Angka di bar: jual / beli.</p>
@@ -157,21 +194,8 @@ summary::before{content:"▸";color:var(--text-secondary)}details[open] summary:
 <p class="sub">Saham yang paling sering tercatat floor-locked.</p>
 <ul class="floor">{{FLOOR}}</ul>
 </section>
-
-<section class="card">
-<h2>🗓️ Rincian per hari</h2>
-<p class="sub">Klik tanggal untuk membuka. Hari terbaru di atas.</p>
-{{DAILY}}
-</section>
-
-<section class="card">
-<h2>Tabel per hari</h2>
-<div class="scroll"><table>
-<thead><tr><th>Tanggal</th><th>Whale</th><th>HAKA</th><th>HAKI</th><th>🧽 Serap</th><th>📚 Book</th><th>🧱 Wall</th><th>Lainnya</th></tr></thead>
-<tbody>{{ROWS}}</tbody>
-</table></div>
-</section>
-
+</div>
+<div class="panel p-cat">
 <section class="card notes">
 <h2 style="color:var(--text-primary)">Catatan membaca data</h2>
 <ul>
@@ -182,6 +206,8 @@ summary::before{content:"▸";color:var(--text-secondary)}details[open] summary:
 <li>Ini rekap pengukuran, bukan rekomendasi beli atau jual.</li>
 </ul>
 </section>
+</div>
+</div>
 </main>
 </body>
 </html>
