@@ -225,7 +225,7 @@ def run(log, prices_path):
             ch = None
             if j and close(s, x) and close(s, cal[j - 1]): ch = round(100 * (close(s, x) / close(s, cal[j - 1]) - 1), 1)
             cells.append({'d': x, 'b': f['haka'], 's': f['haki'], 'chg': ch})
-        a, b = close(s, gd[0]), close(s, gd[-1])
+        j0 = ix.get(gd[0]); a, b = (close(s, cal[j0 - 1]) if j0 else close(s, gd[0])), close(s, gd[-1])
         grid.append({'s': s, 'cells': cells, 'tot': round(100 * (b / a - 1), 1) if a and b else None,
                      'b': sum(c['b'] for c in cells), 'sx': sum(c['s'] for c in cells)})
     mk = [{'d': x, 'm': round(mkt[(cal[ix[x] - 1], 1)], 2)} for x in days if x in ix and ix[x] > 0 and (cal[ix[x] - 1], 1) in mkt]

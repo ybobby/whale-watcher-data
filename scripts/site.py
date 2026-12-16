@@ -225,8 +225,8 @@ def grid():
             mark = ('▲' * min(c['b'], 3) if c['b'] > c['s'] else '▼' * min(c['s'], 3) if c['s'] > c['b'] else ('•' if c['b'] else ''))
             td += f'<td class="n {side}" title="{c["b"]} HAKA, {c["s"]} HAKI"><span class="mk">{mark}</span><span class="{cls(c["chg"])}">{pct(c["chg"]) if c["chg"] is not None else ""}</span></td>'
         rows.append(f'<tr><td class="tk">{g["s"]}</td>{td}<td class="n {cls(g["tot"])}"><b>{pct(g["tot"])}</b></td></tr>')
-    return f'<div class="scroll"><table class="grid"><thead><tr><th>Saham</th>{hdr}<th class="n">Total</th></tr></thead><tbody>{"".join(rows)}</tbody></table></div>'
-STOCK = f'''<p class="lead">30 saham dengan whale paling sering, {len(I.get("gridDays", []))} hari bursa terakhir. Sel hijau dengan ▲ = HAKA dominan hari itu, sel merah dengan ▼ = HAKI dominan. Jumlah segitiga = jumlah print whale sisi itu (▲▲▲ berarti 3 atau lebih). • = HAKA dan HAKI sama banyak. Arahkan kursor ke sel untuk angka persisnya. Angka = perubahan harga penutupan hari itu.</p>{grid()}'''
+    return f'<div class="scroll"><table class="grid"><thead><tr><th>Saham</th>{hdr}<th class="n">10 hari</th></tr></thead><tbody>{"".join(rows)}</tbody></table></div>'
+STOCK = f'''<p class="lead">30 saham dengan whale paling sering, {len(I.get("gridDays", []))} hari bursa terakhir. Sel hijau dengan ▲ = HAKA dominan hari itu, sel merah dengan ▼ = HAKI dominan. Jumlah segitiga = jumlah print whale sisi itu (▲▲▲ berarti 3 atau lebih). • = HAKA dan HAKI sama banyak. Arahkan kursor ke sel untuk angka persisnya. Angka di sel = perubahan harga penutupan hari itu dibanding penutupan hari bursa sebelumnya.</p>{grid()}<p class="sub" style="margin-top:10px">Kolom 10 hari = perubahan harga dari penutupan sehari sebelum kolom pertama sampai penutupan hari terakhir. Ini sama dengan gabungan semua angka harian di barisnya, bukan jumlah sinyal. Tabel diurutkan dari saham dengan whale paling sering sejak 30 Nov.</p>'''
 
 # ---------- PER HARI ----------
 PER = 10
