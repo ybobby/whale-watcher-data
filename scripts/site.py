@@ -51,9 +51,9 @@ def watch_rows(rows, kind):
             dots = ''.join(f'<i class="dot {"on" if ok else ""}" title="{E(t)}"></i>' for t, ok in r['checks'])
             okt = ''.join(f'<li>{E(t)}</li>' for t, ok in r['checks'] if ok)
             fl = ''.join(f'<li class="warn">{E(t)}</li>' for t in r['flags'])
-            o.append(f'<details class="row"><summary><span class="tk">{r["s"]}</span><span class="dots">{dots}</span><span class="m">{r["score"]}/6</span>'
+            o.append(f'<details class="row"><summary><span class="tk">{r["s"]}{" <span class=\"star\">●</span>" if r.get("tier")=="sinyal" else ""}</span><span class="dots">{dots}</span><span class="m">{r["score"]}/6</span>'
                      f'<span class="px">{num(r["close"])}</span><span class="ch {cls(r["run5"])}">{pct(r["run5"])}</span></summary>'
-                     f'<div class="body"><ul class="ok">{okt}</ul>{"<ul>"+fl+"</ul>" if fl else ""}<p class="meta">Hari ini {r["hk"]} HAKA ({idr(r["bv"])}) dan {r["hi"]} HAKI ({idr(r["sv"])}).</p></div></details>')
+                     f'<div class="body"><p class="meta" style="margin:0 0 6px"><span class="pill {"pos" if r.get("tier")=="sinyal" else ""}">{"Sinyal beli" if r.get("tier")=="sinyal" else "Daftar pantau"}</span>{" " + E(", ".join(r.get("proven") or [])) if r.get("proven") else ""}</p><ul class="ok">{okt}</ul>{"<ul>"+fl+"</ul>" if fl else ""}<p class="meta">Hari ini {r["hk"]} HAKA ({idr(r["bv"])}) dan {r["hi"]} HAKI ({idr(r["sv"])}).</p></div></details>')
         else:
             why = ', '.join(r['flags']) or 'HAKI dominan 2 hari atau lebih dalam 5 hari'
             o.append(f'<div class="row flat"><span class="tk">{r["s"]}</span><span class="why">{E(why)}</span><span class="px">{num(r["close"])}</span><span class="ch {cls(r["run5"])}">{pct(r["run5"])}</span></div>')
@@ -66,7 +66,7 @@ stats = f'''<div class="stats">
 <div><span class="l">Whale hari ini</span><span class="v">{day["buy"]} <small>HAKA</small> · {day["sell"]} <small>HAKI</small></span><span class="s">{idr(day["buyVal"])} beli vs {idr(day["sellVal"])} jual</span></div>
 <div><span class="l">Sinyal terbukti unggul</span><span class="v">{len(proven)}</span><span class="s">dari {len(I.get("evidence", []))} sinyal yang diuji</span></div>
 </div>'''
-TODAY = f'''<p class="lead">{E(lead())}</p>{stats}
+TODAY = f'''<p class="lead">{E(lead())}</p>{stats}<div class="levels"><div><b>Sinyal beli</b><span>Lolos daftar pantau dan cocok dengan sinyal yang sudah terbukti unggul dari pasar. {'Belum ada saat ini.' if not any(r.get('tier')=='sinyal' for r in I.get('watch', [])) else 'Ada hari ini, ditandai titik hijau.'}</span></div><div><b>Daftar pantau</b><span>Perilaku whale kuat dan posisi harga mendukung, tapi sinyalnya belum terbukti. Pantau, belum beli.</span></div><div><b>Hindari</b><span>HAKI dominan, terutama di sore hari.</span></div></div>
 <h2>Daftar pantau</h2><p class="sub">HAKA dominan hari ini, memenuhi minimal 4 dari 6 syarat, tidak pernah ARB minggu ini. Titik = syarat terpenuhi. Kolom kanan: harga penutupan dan perubahan 5 hari. Klik baris untuk rincian.</p>
 <div class="legend6"><span>1 HAKA dominan hari ini</span><span>2 Nilai HAKA ≥ Rp 1 M</span><span>3 HAKA dominan ≥ 2 dari 5 hari</span><span>4 Tanpa HAKI dominan 5 hari</span><span>5 Di atas rata-rata 20 hari</span><span>6 Dekat tertinggi 20 hari</span></div>
 <div class="list">{watch_rows(I.get("watch", []), "w")}</div>
@@ -132,6 +132,46 @@ if I['ready']:
 else:
     PROOF = '<p class="lead">Menunggu harga penutupan dari Mac.</p>'
 
+
+# ---------- PELACAKAN ----------
+def track_tab():
+    if not I.get('track'): return '<p class="empty">Menunggu harga penutupan.</p>'
+    TS = I['trackSum']
+    def tsrow(h, lab):
+        x = TS.get(str(h)) or {}
+        if x.get('n', 0) < 3: return f'<tr><td>{lab}</td><td class="n">{x.get("n",0)}</td><td class="n">–</td><td class="n">–</td><td><span class="pill">Data belum cukup</span></td></tr>'
+        v = ('Terbukti unggul', 'pos') if x['n'] >= 60 and x['t'] >= 2 else ('Cenderung lebih buruk', 'neg') if x['t'] <= -2 else ('Menjanjikan, belum pasti', 'warn') if x['t'] >= 1.5 else ('Belum terbukti', '')
+        return f'<tr><td>{lab}</td><td class="n">{x["n"]}</td><td class="n">{x["beat"]}%</td><td class="n {cls(x["ex"])}">{pct(x["ex"])}</td><td><span class="pill {v[1]}">{v[0]}</span></td></tr>'
+    summ = ''.join(tsrow(h, l) for h, l in ((1, 'Besok'), (3, '3 hari'), (5, '5 hari'), (10, '10 hari')))
+    by = {}
+    for t in I['track']: by.setdefault(t['d'], []).append(t)
+    ds = sorted(by, reverse=True)
+    hdr = ''.join(f'<th class="n">H{h}</th>' for h in range(1, 11))
+    def block(d):
+        rows = ''
+        for t in by[d]:
+            cells = {p['h']: p for p in t['path']}
+            td = ''.join(f'<td class="n {cls(cells[h]["r"]) if h in cells else ""}" title="{"vs pasar " + pct(cells[h]["x"]) if h in cells else "belum"}">{pct(cells[h]["r"]) if h in cells else "<span class=\'dim\'>·</span>"}</td>' for h in range(1, 11))
+            last = t['path'][-1] if t['path'] else None
+            rows += f'<tr><td class="tk">{t["s"]}</td><td class="n">{num(t["c0"])}</td>{td}<td class="n">{pct(t["max"]) if t["max"] is not None else "–"}</td><td class="n {cls(last["x"]) if last else ""}">{pct(last["x"]) if last else "–"}</td></tr>'
+        left = 10 - max((len(t['path']) for t in by[d]), default=0)
+        st_ = 'selesai' if left <= 0 else ('mulai besok' if left == 10 else f'{left} hari lagi')
+        return f'<h3>{dl(d)} <span class="m">· {len(by[d])} saham · {st_}</span></h3><div class="scroll"><table class="trk"><thead><tr><th>Saham</th><th class="n">Masuk</th>{hdr}<th class="n">Tertinggi</th><th class="n">vs pasar</th></tr></thead><tbody>{rows}</tbody></table></div>'
+    blocks = [block(d) for d in ds]
+    per = 5; pages = [blocks[i:i + per] for i in range(0, len(blocks), per)]
+    labs = [f"{dl(ds[i])} – {dl(ds[min(i + per, len(ds)) - 1])}" for i in range(0, len(ds), per)]
+    if len(pages) > 1:
+        css = ''.join(f'#tk{k}:checked~.pgs .tk{k}{{display:block}}#tk{k}:checked~.pgnav label[for=tk{k}]{{color:var(--fg);border-color:var(--fg)}}' for k in range(len(pages)))
+        body = f'<style>{css}</style>' + ''.join(f'<input type="radio" name="tk" id="tk{k}" class="hid"{" checked" if k == 0 else ""}>' for k in range(len(pages))) + \
+            '<div class="pgnav">' + ''.join(f'<label for="tk{k}">{l}</label>' for k, l in enumerate(labs)) + '</div><div class="pgs">' + \
+            ''.join(f'<div class="pg tk{k}">{"".join(p)}</div>' for k, p in enumerate(pages)) + '</div>'
+    else: body = ''.join(blocks)
+    return f"""<p class="lead">Setiap daftar pantau dilacak 10 hari bursa sejak harga penutupan hari itu. Kalau rekam jejaknya terbukti unggul dari pasar, saham yang lolos 6 dari 6 syarat otomatis naik level jadi Sinyal beli.</p>
+<h2>Rekam jejak daftar pantau</h2><p class="sub">Semua daftar pantau sejak 30 Nov. Unggul = persentase yang naik lebih tinggi dari median 287 saham. Selisih = rata-rata kelebihan terhadap pasar.</p>
+<div class="scroll"><table><thead><tr><th>Jangka</th><th class="n">Saham</th><th class="n">Unggul</th><th class="n">Selisih vs pasar</th><th>Status</th></tr></thead><tbody>{summ}</tbody></table></div>
+<h2>Per daftar pantau</h2><p class="sub">H1 sampai H10 = perubahan dari harga masuk (penutupan hari daftar dibuat) ke penutupan hari ke-n. Tertinggi = kenaikan ke harga tertinggi selama dilacak. vs pasar = selisih hari terakhir terhadap median semua saham.</p>{body}"""
+TRACK = track_tab()
+
 # ---------- PER SAHAM ----------
 def grid():
     if not I.get('grid'): return '<p class="empty">Menunggu harga penutupan.</p>'
@@ -186,10 +226,11 @@ METHOD = f'''<ul class="bul">
 <li>"Pembeli besar menahan bid" = bid terus diisi ulang walau dimakan jual kecil. "Penjual besar menahan offer" = offer terus diisi ulang walau dimakan beli kecil.</li>
 <li>Semua hasil dibandingkan dengan median perubahan 287 saham di hari yang sama. Status "terbukti" butuh minimal 60 kejadian dengan hasil konsisten (t ≥ 2). Banyak sinyal diuji sekaligus, jadi satu hasil bagus dengan data sedikit bisa kebetulan.</li>
 <li>Catatan data: 8 Des hanya terekam setengah hari. 2 sampai 4 Des sempat ada dua watcher berjalan bersamaan; duplikatnya sudah dibuang.</li>
+<li>Pelacakan dihitung ulang setiap hari dari data mentah memakai aturan daftar pantau yang berlaku sekarang, dengan data sampai hari daftar itu dibuat saja (tanpa mengintip masa depan).</li>
 <li>Halaman ini alat bantu, bukan saran investasi. Cocokkan dengan chart dan broker summary sebelum masuk.</li>
 </ul>'''
 
-TABS = [('today', 'Hari ini', TODAY), ('proof', 'Bukti', PROOF), ('stock', 'Per saham', STOCK), ('daily', 'Per hari', DAILY), ('method', 'Metode', METHOD)]
+TABS = [('today', 'Hari ini', TODAY), ('track', 'Pelacakan', TRACK), ('proof', 'Bukti', PROOF), ('stock', 'Per saham', STOCK), ('daily', 'Per hari', DAILY), ('method', 'Metode', METHOD)]
 tcss = ''.join(f'#t-{k}:checked~main .p-{k}{{display:block}}#t-{k}:checked~nav label[for=t-{k}]{{color:var(--fg);border-bottom-color:var(--fg)}}' for k, _, _ in TABS)
 radios = ''.join(f'<input type="radio" name="tab" id="t-{k}" class="hid"{" checked" if i == 0 else ""}>' for i, (k, _, _) in enumerate(TABS))
 nav = '<nav>' + ''.join(f'<label for="t-{k}">{n}</label>' for k, n, _ in TABS) + '</nav>'
@@ -233,8 +274,10 @@ table{width:100%;border-collapse:collapse;font-size:14px}th{font-weight:500;colo
 .day{border-bottom:1px solid var(--line)}.day summary{display:grid;grid-template-columns:64px 90px 1fr auto;gap:12px;align-items:center;padding:12px 0;cursor:pointer;list-style:none}
 .dd{font-weight:600}.dm{font-size:13px;color:var(--mute)}.bar{height:6px;background:var(--negbg);border-radius:3px;overflow:hidden}.bar i{display:block;height:100%;background:var(--pos)}
 .day .body{padding:0 0 14px}
+.levels{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:18px 0 4px}.levels>div{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--card);font-size:13px}.levels b{display:block;font-size:14px;margin-bottom:2px}.levels span{color:var(--mute)}.levels>div:first-child{border-color:var(--pos)}
+.star{color:var(--pos);font-size:10px;vertical-align:2px}h3{font-size:14px;font-weight:600;margin:22px 0 8px}h3 .m{font-weight:400;color:var(--mute)}.trk td,.trk th{padding:7px 6px;font-size:12px;white-space:nowrap}.dim{color:var(--line)}
 .pgnav{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}.pgnav label{cursor:pointer;font-size:13px;padding:4px 10px;border:1px solid var(--line);border-radius:6px;color:var(--mute)}.pg{display:none}
-@media (max-width:640px){.stats{grid-template-columns:1fr}.row summary{grid-template-columns:56px 1fr 60px 58px}.row summary .m{display:none}.row .body{padding-left:14px}.day summary{grid-template-columns:56px 1fr auto}.day summary .bar{display:none}}
+@media (max-width:640px){.stats,.levels{grid-template-columns:1fr}.row summary{grid-template-columns:56px 1fr 60px 58px}.row summary .m{display:none}.row .body{padding-left:14px}.day summary{grid-template-columns:56px 1fr auto}.day summary .bar{display:none}}
 '''
 page = f'''<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Whale Watcher</title>
 <style>{CSS}{tcss}</style></head><body><div class="wrap">

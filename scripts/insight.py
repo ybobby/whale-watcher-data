@@ -117,40 +117,79 @@ def run(log, prices_path):
         c = [a for a, _ in v]; h = [b for _, b in v]
         entry.append({'g': g, 'n': len(v), 'up': round(100 * sum(x > 0 for x in c) / len(c)), 'down': round(100 * sum(x < 0 for x in c) / len(c)),
                       'med': round(st.median(c), 2), 'high_med': round(st.median(h), 2), 'high2': round(100 * sum(x >= 2 for x in h) / len(h))})
-    # watchlist hari terakhir
-    d = days[-1]; i = ix.get(d); win = days[-5:]
-    wl = []; avoid = []
-    for (s, dd), f in list(F.items()):
-        if dd != d: continue
-        c = close(s, d)
-        hist = [close(s, x) for x in cal[max(0, i - 19): i + 1]] if i is not None else []
-        hist = [x for x in hist if x]
-        ma20 = st.mean(hist) if len(hist) >= 10 else None
-        hi20 = max(((P.get(s) or {}).get(x, {}).get('high', 0) for x in cal[max(0, i - 20): i]), default=0) if i else 0
-        c5 = close(s, cal[i - 5]) if i and i >= 5 else None
-        run5 = 100 * (c / c5 - 1) if c and c5 else None
-        hkd = sum(dom(F.get((s, x), F0), 'haka') for x in win); hid = sum(dom(F.get((s, x), F0), 'haki') for x in win)
-        arb = any(F.get((s, x), F0)['arb'] for x in win)
-        checks = [
-            ('HAKA dominan hari ini', dom(f, 'haka')),
-            ('Nilai HAKA ≥ Rp 1 M', f['bv'] >= 1e9),
-            (f'HAKA dominan {hkd} dari 5 hari', hkd >= 2),
-            ('Tidak ada HAKI dominan 5 hari', hid == 0),
-            ('Harga di atas rata-rata 20 hari', bool(c and ma20 and c > ma20)),
-            ('Dekat harga tertinggi 20 hari', bool(c and hi20 and c >= 0.95 * hi20)),
-        ]
-        flags = []
-        if arb: flags.append('Pernah terkunci ARB minggu ini')
-        if run5 is not None and run5 > 15: flags.append(f'Sudah naik {run5:.0f}% dalam 5 hari')
-        if f['haki_sore'] > f['haka_sore']: flags.append('HAKI dominan di sore hari')
-        if f['wall_sell'] >= 2: flags.append('Penjual besar menahan offer')
-        sc = sum(ok for _, ok in checks)
-        row = {'s': s, 'score': sc, 'checks': checks, 'flags': flags, 'close': c, 'run5': None if run5 is None else round(run5, 1),
-               'bv': f['bv'], 'sv': f['sv'], 'hk': f['haka'], 'hi': f['haki']}
-        if dom(f, 'haka') and not arb and sc >= 4: wl.append(row)
-        elif dom(f, 'haki') and (f['haki_sore'] > f['haka_sore'] or hid >= 2): avoid.append(row)
-    wl.sort(key=lambda r: (-r['score'], len(r['flags']), -r['bv']))
-    avoid.sort(key=lambda r: -r['sv'])
+    def lists_for(k):
+        d = days[k]; i = ix.get(d); win = days[max(0, k - 4): k + 1]
+        wl = []; avoid = []
+        for (s, dd), f in list(F.items()):
+            if dd != d: continue
+            c = close(s, d)
+            hist = [close(s, x) for x in cal[max(0, i - 19): i + 1]] if i is not None else []
+            hist = [x for x in hist if x]
+            ma20 = st.mean(hist) if len(hist) >= 10 else None
+            hi20 = max(((P.get(s) or {}).get(x, {}).get('high', 0) for x in cal[max(0, i - 20): i]), default=0) if i else 0
+            c5 = close(s, cal[i - 5]) if i and i >= 5 else None
+            run5 = 100 * (c / c5 - 1) if c and c5 else None
+            hkd = sum(dom(F.get((s, x), F0), 'haka') for x in win); hid = sum(dom(F.get((s, x), F0), 'haki') for x in win)
+            arb = any(F.get((s, x), F0)['arb'] for x in win)
+            checks = [
+                ('HAKA dominan hari ini', dom(f, 'haka')),
+                ('Nilai HAKA ≥ Rp 1 M', f['bv'] >= 1e9),
+                (f'HAKA dominan {hkd} dari 5 hari', hkd >= 2),
+                ('Tidak ada HAKI dominan 5 hari', hid == 0),
+                ('Harga di atas rata-rata 20 hari', bool(c and ma20 and c > ma20)),
+                ('Dekat harga tertinggi 20 hari', bool(c and hi20 and c >= 0.95 * hi20)),
+            ]
+            flags = []
+            if arb: flags.append('Pernah terkunci ARB minggu ini')
+            if run5 is not None and run5 > 15: flags.append(f'Sudah naik {run5:.0f}% dalam 5 hari')
+            if f['haki_sore'] > f['haka_sore']: flags.append('HAKI dominan di sore hari')
+            if f['wall_sell'] >= 2: flags.append('Penjual besar menahan offer')
+            sc = sum(ok for _, ok in checks)
+            row = {'s': s, 'score': sc, 'checks': checks, 'flags': flags, 'close': c, 'run5': None if run5 is None else round(run5, 1),
+                   'bv': f['bv'], 'sv': f['sv'], 'hk': f['haka'], 'hi': f['haki']}
+            if dom(f, 'haka') and not arb and sc >= 4: wl.append(row)
+            elif dom(f, 'haki') and (f['haki_sore'] > f['haka_sore'] or hid >= 2): avoid.append(row)
+        wl.sort(key=lambda r: (-r['score'], len(r['flags']), -r['bv']))
+        avoid.sort(key=lambda r: -r['sv'])
+        return wl, avoid
+    proven = {x['k'] for x in ev if x['tone'] == 'pos'}
+    SIGF = {k: fn for k, _, fn in SIGNALS}
+    def tier(s, d):
+        f = F.get((s, d), F0)
+        hit = [n for k, n, fn in SIGNALS if k in proven and fn(f)]
+        return ('sinyal', hit) if hit else ('pantau', [])
+    wl, avoid = lists_for(len(days) - 1)
+    for r in wl: r['tier'], r['proven'] = tier(r['s'], days[-1])
+    # pelacakan: daftar pantau tiap hari, 10 hari bursa ke depan
+    track = []; agg = collections.defaultdict(list)
+    for k in range(len(days)):
+        d = days[k]; i0 = ix.get(d)
+        if i0 is None: continue
+        w, _ = lists_for(k)
+        for r in w[:8]:
+            c0 = close(r['s'], d)
+            if not c0: continue
+            path = []; hi = None
+            for h in range(1, 11):
+                if i0 + h >= len(cal): break
+                c = close(r['s'], cal[i0 + h]); hh = (P.get(r['s']) or {}).get(cal[i0 + h], {}).get('high')
+                if not c: break
+                mret = st.median([x for x in (ret(s2, d, h) for s2 in P) if x is not None])
+                path.append({'h': h, 'r': round(100 * (c / c0 - 1), 2), 'x': round(100 * (c / c0 - 1) - mret, 2)})
+                if hh: hi = max(hi or 0, 100 * (hh / c0 - 1))
+            for pnt in path:
+                if pnt['h'] in (1, 3, 5, 10): agg[pnt['h']].append(pnt['x'])
+            track.append({'d': d, 's': r['s'], 'score': r['score'], 'tier': tier(r['s'], d)[0], 'c0': c0, 'path': path,
+                          'max': None if hi is None else round(hi, 1)})
+    def st2(v):
+        if len(v) < 3: return {'n': len(v)}
+        m = st.mean(v); se = st.stdev(v) / math.sqrt(len(v)) or 1e-9
+        return {'n': len(v), 'beat': round(100 * sum(x > 0 for x in v) / len(v)), 'ex': round(m, 2), 't': round(m / se, 1)}
+    trackSum = {str(h): st2(agg[h]) for h in (1, 3, 5, 10)}
+    t5 = trackSum['5']; wl_proven = t5.get('n', 0) >= 60 and t5.get('t', 0) >= 2
+    if wl_proven:
+        for r in wl:
+            if r['score'] == 6 and not r['flags']: r['tier'] = 'sinyal'; r['proven'] = r['proven'] + ['Daftar pantau 6/6 terbukti unggul']
     # grid harga emiten x hari (close asli)
     cnt = collections.Counter(s for (s, x) in F if x >= START and (F[(s, x)]['haka'] or F[(s, x)]['haki']))
     gd = days[-10:]; grid = []
@@ -166,7 +205,7 @@ def run(log, prices_path):
                      'b': sum(c['b'] for c in cells), 'sx': sum(c['s'] for c in cells)})
     mk = [{'d': x, 'm': round(mkt[(cal[ix[x] - 1], 1)], 2)} for x in days if x in ix and ix[x] > 0 and (cal[ix[x] - 1], 1) in mkt]
     return {'ready': True, 'day': d, 'priceLast': cal[-1], 'nsym': len(P), 'ndays': len(days), 'evidence': ev, 'base': base,
-            'entry': entry, 'watch': wl[:8], 'avoid': avoid[:10], 'grid': grid, 'gridDays': gd, 'market': mk}
+            'entry': entry, 'watch': wl[:8], 'track': track, 'trackSum': trackSum, 'wlProven': wl_proven, 'avoid': avoid[:10], 'grid': grid, 'gridDays': gd, 'market': mk}
 
 if __name__ == '__main__':
     import sys
