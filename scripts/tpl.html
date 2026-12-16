@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard Whale Watcher</title>
+<style>
+:root{color-scheme:light;--bg:#f6f5f2;--surface-1:#ffffff;--border:#e4e2dc;--text-primary:#191919;--text-secondary:#666666;--grid:#ecebe7;--axis:#bdbbb5;
+--buy:#008a17;--sell:#ec4647;--neutral:#a8a8a8;--s1:#257de0;--s2:#f47230;--s3:#00b894;--s4:#f2a600;--s5:#ee7fac;--accent:#257de0}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#121212;--surface-1:#1c1c1c;--border:#2e2e2e;--text-primary:#efefef;--text-secondary:#9c9c9c;--grid:#2a2a2a;--axis:#4a4a4a;
+--buy:#0aac23;--sell:#eb6263;--neutral:#6b6b6b;--s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--s5:#e24d8b;--accent:#338ced}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#121212;--surface-1:#1c1c1c;--border:#2e2e2e;--text-primary:#efefef;--text-secondary:#9c9c9c;--grid:#2a2a2a;--axis:#4a4a4a;
+--buy:#0aac23;--sell:#eb6263;--neutral:#6b6b6b;--s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--s5:#e24d8b;--accent:#338ced}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text-primary);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+</style>
+</head>
+<body>
+<header>
+<div style="max-width:1080px;margin:0 auto;padding:28px 16px 8px">
+<p style="margin:0;color:var(--text-secondary);font-size:13px;letter-spacing:.04em;text-transform:uppercase">Trade with Alfey · stockbit-live watch</p>
+<h1 style="margin:4px 0 6px;font-size:28px;line-height:1.2">Dashboard Whale Watcher</h1>
+<p style="margin:0;color:var(--text-secondary)">Rekap log alert {{RANGE}} ({{DAYS}} hari bursa, data terakhir {{LAST_AT}} WIB). Semua jam dalam WIB.</p>
+</div>
+</header>
+<style>
+.wrap{max-width:1080px;margin:0 auto;padding:8px 16px 40px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin:12px 0 20px}
+.kpi,.card{background:var(--surface-1);border:1px solid var(--border);border-radius:12px}
+.kpi{padding:14px 16px}
+.kpi .l{font-size:13px;color:var(--text-secondary)}
+.kpi .v{font-size:28px;font-weight:650;line-height:1.15;margin:4px 0 2px;font-variant-numeric:tabular-nums}
+.kpi .s{font-size:13px;color:var(--text-secondary)}
+.bar{display:flex;height:8px;border-radius:4px;overflow:hidden;gap:2px;margin-top:8px}
+.bar i{display:block}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.card{padding:16px 18px;margin-bottom:16px;min-width:0}
+.card h2{font-size:17px;margin:0 0 2px}
+.card p.sub{margin:0 0 10px;color:var(--text-secondary);font-size:13.5px}
+.chart{width:100%;height:auto;display:block;overflow:visible}
+.chart text{font-family:inherit}
+.grid{stroke:var(--grid);stroke-width:1}
+.base{stroke:var(--axis);stroke-width:1}
+.ax{fill:var(--text-secondary);font-size:11px}
+.axh{fill:var(--text-secondary);font-size:11px;font-weight:600}
+.vl{fill:var(--text-primary);font-size:11px;font-variant-numeric:tabular-nums}
+.vs{fill:var(--text-secondary);font-size:11.5px;font-variant-numeric:tabular-nums}
+.vs.b{fill:var(--text-primary);font-weight:600}
+.lab{fill:var(--text-primary);font-size:12px;font-weight:600}
+.note{fill:var(--text-secondary);font-size:10px;font-style:italic}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12.5px;color:var(--text-secondary);margin:4px 0 10px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.insight{border-left:3px solid var(--accent);padding:2px 0 2px 12px;margin:10px 0 0;font-size:14px}
+.floor{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px}
+.floor li{display:flex;justify-content:space-between;border:1px solid var(--border);border-radius:8px;padding:6px 10px;font-size:13.5px}
+.floor span{color:var(--text-secondary)}
+table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+th,td{padding:6px 8px;text-align:right;border-bottom:1px solid var(--border)}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--text-secondary);font-weight:600}
+.scroll{overflow-x:auto}
+.notes{font-size:13.5px;color:var(--text-secondary)}
+.notes li{margin-bottom:6px}
+@media (max-width:760px){.grid2{grid-template-columns:1fr}.kpi .v{font-size:24px}}
+</style>
+<main class="wrap">
+<section class="kpis">
+<div class="kpi"><div class="l">Total alert (tanpa duplikat)</div><div class="v">{{KPI_ALERTS}}</div><div class="s">{{KPI_SENT}} terkirim ke Telegram, {{KPI_LOG}} hanya log</div></div>
+<div class="kpi"><div class="l">Whale terkonfirmasi</div><div class="v">{{KPI_WHALE}}</div><div class="s">+ {{KPI_FOL}} pesan lanjutan · di {{KPI_WSYM}} saham</div></div>
+<div class="kpi"><div class="l">HAKA vs HAKI (jumlah)</div><div class="v">{{KPI_BUY}} : {{KPI_SELL}}</div><div class="s">{{KPI_BP}}% beli agresif · {{KPI_TWO}} dua arah</div><div class="bar"><i style="width:{{KPI_BP}}%;background:var(--buy)"></i><i style="width:{{KPI_SP}}%;background:var(--sell)"></i></div></div>
+<div class="kpi"><div class="l">Nilai transaksi besar</div><div class="v" style="font-size:22px">{{KPI_BUYVAL}}</div><div class="s">HAKA, vs {{KPI_SELLVAL}} HAKI</div></div>
+<div class="kpi"><div class="l">Saham tercakup</div><div class="v">{{KPI_SYM}}</div><div class="s">{{PASSES}} putaran scan, {{PFAIL}} gagal</div></div>
+</section>
+
+<section class="card">
+<h2>🐋 Whale per hari: HAKA vs HAKI</h2>
+<p class="sub">Transaksi tunggal atau sapuan besar yang lolos konfirmasi running trade. Arah = sisi agresor, bukan identitas pembeli.</p>
+{{L_WHALE}}
+{{C_WHALE}}
+<p class="insight">{{I_WHALE}}</p>
+</section>
+
+<div class="grid2">
+<section class="card">
+<h2>Jam paling ramai whale</h2>
+<p class="sub">Jumlah whale per 30 menit, semua hari digabung.</p>
+{{C_HOUR}}
+<p class="insight">{{I_HOUR}}</p>
+</section>
+<section class="card">
+<h2>Semua jenis sinyal per hari</h2>
+<p class="sub">Anomali (📚 🧱 dll) tetap dicatat walau sejak 29 Nov tidak dikirim ke grup.</p>
+{{L_KIND}}
+{{C_KIND}}
+</section>
+</div>
+
+<section class="card">
+<h2>15 saham paling sering memicu whale</h2>
+<p class="sub">Jumlah alert per arah, dan nilai transaksi besar yang tercatat (alert + pesan lanjutan). Selisih ▲ = HAKA lebih besar, ▼ = HAKI lebih besar.</p>
+{{L_TOP}}
+<div class="scroll"><div style="min-width:560px">{{C_TOP}}</div></div>
+<p class="insight">{{I_TOP}}</p>
+</section>
+
+<div class="grid2">
+<section class="card">
+<h2>Selisih HAKA terbesar</h2>
+<p class="sub">Nilai beli agresif dikurangi jual agresif.</p>
+{{C_NETB}}
+</section>
+<section class="card">
+<h2>Selisih HAKI terbesar</h2>
+<p class="sub">Nilai jual agresif dikurangi beli agresif.</p>
+{{C_NETS}}
+</section>
+</div>
+
+<section class="card">
+<h2>🧽 Antrean terserap transaksi kecil</h2>
+<p class="sub">Uji coba sejak 30 Nov. Total {{ABS_OFFER}} kali tembok jual menyerap beli kecil, {{ABS_BID}} kali antrean beli menyerap jual kecil. Angka di bar: jual / beli.</p>
+{{L_ABS}}
+<div class="scroll"><div style="min-width:520px">{{C_ABS}}</div></div>
+<div style="margin-top:12px">{{C_ABSDAY}}</div>
+<p class="insight">{{I_ABS}}</p>
+</section>
+
+<section class="card">
+<h2>⛔ Terkunci di ARB dengan bid kosong</h2>
+<p class="sub">Saham yang paling sering tercatat floor-locked.</p>
+<ul class="floor">{{FLOOR}}</ul>
+</section>
+
+<section class="card">
+<h2>Tabel per hari</h2>
+<div class="scroll"><table>
+<thead><tr><th>Tanggal</th><th>Whale</th><th>HAKA</th><th>HAKI</th><th>🧽 Serap</th><th>📚 Book</th><th>🧱 Wall</th><th>Lainnya</th></tr></thead>
+<tbody>{{ROWS}}</tbody>
+</table></div>
+</section>
+
+<section class="card notes">
+<h2 style="color:var(--text-primary)">Catatan membaca data</h2>
+<ul>
+<li>Ambang whale berubah dua kali: digandakan 29 Nov, lalu dinaikkan 1,5x lagi sejak 30 Nov. Hitungan sebelum 30 Nov jauh lebih banyak dan tidak sebanding.</li>
+<li>{{KPI_DUP}} alert ganda dibuang: isinya identik di hari yang sama, kemungkinan dua watcher berjalan bersamaan .</li><li>Hari dengan data parsial (watcher tidak berjalan penuh) tampak lebih rendah; 25 Nov hanya uji malam dan 8 Des mulai 12:34.</li>
+<li>Nilai transaksi besar diambil dari angka di tiap alert: untuk alert lama hanya transaksi terbesar, untuk alert baru total transaksi besar dalam jendela. Pakai sebagai perbandingan antar saham, bukan total uang masuk.</li>
+<li>Pelaku tidak terlihat. Kode broker di running trade ditutup bursa sejak Des 2021, jadi HAKA/HAKI hanya menunjukkan sisi yang agresif.</li>
+<li>Ini rekap pengukuran, bukan rekomendasi beli atau jual.</li>
+</ul>
+</section>
+</main>
+</body>
+</html>
