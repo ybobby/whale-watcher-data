@@ -82,6 +82,7 @@ summary::before{content:"▸";color:var(--text-secondary)}details[open] summary:
 #t-whale:checked~.panels .p-whale{display:block}#t-whale:checked~.tabs label[for=t-whale]{background:var(--accent);border-color:var(--accent);color:#fff}
 #t-ant:checked~.panels .p-ant{display:block}#t-ant:checked~.tabs label[for=t-ant]{background:var(--accent);border-color:var(--accent);color:#fff}
 #t-cat:checked~.panels .p-cat{display:block}#t-cat:checked~.tabs label[for=t-cat]{background:var(--accent);border-color:var(--accent);color:#fff}
+.pgnav{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 10px}.pgnav label{cursor:pointer;font-size:13px;padding:4px 10px;border-radius:999px;border:1px solid var(--border);color:var(--text-secondary)}.pg{display:none}
 </style>
 <main class="wrap">
 <input type="radio" name="tab" id="t-ring" class="tabin" checked>
@@ -128,10 +129,7 @@ summary::before{content:"▸";color:var(--text-secondary)}details[open] summary:
 
 <section class="card">
 <h2>Tabel per hari</h2>
-<div class="scroll"><table>
-<thead><tr><th>Tanggal</th><th>Whale</th><th>HAKA</th><th>HAKI</th><th>🧽 Serap</th><th>📚 Book</th><th>🧱 Wall</th><th>Lainnya</th></tr></thead>
-<tbody>{{ROWS}}</tbody>
-</table></div>
+{{TABLE}}
 </section>
 </div>
 <div class="panel p-whale">

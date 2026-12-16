@@ -10,6 +10,18 @@ def dlab(d):
     m={'11':'Nov','12':'Des'}; return f"{int(d[8:])} {m[d[5:7]]}"
 E=html.escape
 # stacked vertical bars
+
+WIN=30
+def paginate(name,items,labels,per=10,plabs=None):
+    if len(items)<=per and not plabs: return ''.join(items)
+    if plabs and len(items)<=1: return ''.join(items)
+    pages=[items[i:i+per] for i in range(0,len(items),per)]
+    labs=[labels[i:i+per] for i in range(0,len(labels),per)]
+    css=''.join(f'#{name}{k}:checked~.pgs .{name}{k}{{display:block}}#{name}{k}:checked~.pgnav label[for={name}{k}]{{background:var(--accent);border-color:var(--accent);color:#fff}}' for k in range(len(pages)))
+    o=[f'<style>{css}</style>']+[f'<input type="radio" name="{name}" id="{name}{k}" class="tabin"{" checked" if k==0 else ""}>' for k in range(len(pages))]
+    o.append('<div class="pgnav">'+''.join(f'<label for="{name}{k}">{(plabs[k] if plabs else l[0]+" – "+l[-1])}</label>' for k,l in enumerate(labs))+'</div><div class="pgs">')
+    o+= [f'<div class="pg {name}{k}">'+''.join(p)+'</div>' for k,p in enumerate(pages)]
+    return ''.join(o)+'</div>'
 def stacked(rows,keys,cols,labels,w=640,h=240,notes={}):
     pl,pr,pt,pb=36,8,12,40; W=w-pl-pr;H=h-pt-pb
     mx=max(sum(r[k] for k in keys) for r in rows) or 1
@@ -37,7 +49,7 @@ def stacked(rows,keys,cols,labels,w=640,h=240,notes={}):
 def legend(keys,cols,labels): return '<div class="legend">'+''.join(f'<span><i style="background:var({cols[k]})"></i>{labels[k]}</span>' for k in keys)+'</div>'
 # whale per day
 wc={'buy':'--buy','sell':'--sell','two':'--neutral'}; wl={'buy':'HAKA (beli agresif)','sell':'HAKI (jual agresif)','two':'Dua arah'}
-whaleChart=stacked(D['whaleDay'],['buy','sell','two'],wc,wl,notes={'2026-11-30':'ambang final'})
+whaleChart=stacked(D['whaleDay'][-WIN:],['buy','sell','two'],wc,wl,notes={'2026-11-30':'ambang final'})
 # per day all kinds folded
 rows=[]
 for r in D['perDay']:
@@ -45,7 +57,7 @@ for r in D['perDay']:
 kk=['whale','absorption','book-imbalance','wall-change','other']
 kc={k:f'--s{i+1}' for i,k in enumerate(kk)}
 kl={'whale':'🐋 Whale','absorption':'🧽 Antrean terserap','book-imbalance':'📚 Book imbalance','wall-change':'🧱 Wall change','other':'Lainnya (ARA/ARB, ARB lock, value surge)'}
-kindChart=stacked(rows,kk,kc,kl,h=260)
+kindChart=stacked(rows[-WIN:],kk,kc,kl,h=260)
 # hours
 hrs=D['hours'];w,h=640,200;pl,pb,pt=36,28,14;W=w-pl-8;H=h-pt-pb;mx=max(v for _,v in hrs);bw=W/len(hrs)
 o=[f'<svg viewBox="0 0 {w} {h}" class="chart" role="img">']
@@ -86,10 +98,12 @@ for i,r in enumerate(ab):
     if wb: o.append(f'<rect x="{pl+wo:.1f}" y="{y+4}" width="{max(wb-2,1):.1f}" height="14" rx="2" fill="var(--buy)"><title>{r["s"]} · antrean beli menyerap jual kecil: {r["bid"]}x</title></rect>')
     o.append(f'<text x="{pl+wo+wb+4:.1f}" y="{y+15}" class="vl">{r["offer"]} / {r["bid"]}</text><text x="{w-4}" y="{y+15}" class="vs" text-anchor="end">{idr(r["val"])} terserap</text>')
 o.append('</svg>');absChart=''.join(o)
-absDay=stacked(D['absDay'][4:],['offer','bid'],{'offer':'--sell','bid':'--buy'},{'offer':'Tembok jual menyerap beli kecil','bid':'Antrean beli menyerap jual kecil'},h=200)
+absDay=stacked(D['absDay'][max(4,len(D['absDay'])-WIN):],['offer','bid'],{'offer':'--sell','bid':'--buy'},{'offer':'Tembok jual menyerap beli kecil','bid':'Antrean beli menyerap jual kecil'},h=200)
 fl=''.join(f'<li><b>{E(s)}</b><span>{c}x</span></li>' for s,c in D['floor'])
 bp=round(100*K['buy']/K['whale'])
-trs=''.join(f'<tr><td>{dlab(p["day"])}</td><td>{p["whale"]}</td><td>{w["buy"]}</td><td>{w["sell"]}</td><td>{p["absorption"]}</td><td>{p["book-imbalance"]}</td><td>{p["wall-change"]}</td><td>{p["band-approach"]+p["floor-locked"]+p["value-surge"]}</td></tr>' for p,w in zip(D['perDay'],D['whaleDay']))
+_tr=[f'<tr><td>{dlab(p["day"])}</td><td>{p["whale"]}</td><td>{w["buy"]}</td><td>{w["sell"]}</td><td>{p["absorption"]}</td><td>{p["book-imbalance"]}</td><td>{p["wall-change"]}</td><td>{p["band-approach"]+p["floor-locked"]+p["value-surge"]}</td></tr>' for p,w in zip(D['perDay'],D['whaleDay'])][::-1]
+_tl=[dlab(p['day']) for p in D['perDay']][::-1]
+TROWS=_tr;TLABS=_tl;trs=''
 REPX={'KPI_ALERTS':n(K['alerts']),'KPI_SENT':n(K['sent']),'KPI_LOG':n(K['logonly']),'KPI_WHALE':n(K['whale']),'KPI_BUY':n(K['buy']),'KPI_SELL':n(K['sell']),'KPI_TWO':n(K['two']),
 'KPI_BUYVAL':idr(K['buyVal']),'KPI_SELLVAL':idr(K['sellVal']),'KPI_SYM':n(K['symbols']),'KPI_WSYM':n(K['whaleSymbols']),'KPI_FOL':n(K['follow']),'KPI_BP':str(bp),'KPI_SP':str(100-bp),
 'LAST_AT':K['lastAt'],'ABS_OFFER':str(D['absTot']['offer']),'ABS_BID':str(D['absTot']['bid']),
@@ -160,6 +174,11 @@ for i,d in enumerate(reversed(D['daily'])):
     if d['ara']: extra.append('<b>📏 Mendekati ARA:</b> '+', '.join(d['ara']))
     if d['floor']: extra.append('<b>⛔ Terkunci ARB:</b> '+', '.join(d['floor']))
     DAYS_HTML.append(f'<details {"open" if i==0 else ""}><summary><span class="dd">{dlab(d["day"])}</span><span class="ds">🐋 {d["whale"]} · <span class="tb">{d["buy"]} HAKA</span> / <span class="ts">{d["sell"]} HAKI</span></span><span class="dbar"><i style="width:{bp}%;background:var(--buy)"></i><i style="width:{100-bp}%;background:var(--sell)"></i></span></summary><div class="dbody"><p>{E(s1)}</p>'+(f'<div class="scroll"><table><thead><tr><th>Saham</th><th>HAKA</th><th>HAKI</th><th>Nilai HAKA</th><th>Nilai HAKI</th></tr></thead><tbody>{tops}</tbody></table></div>' if d['top'] else '')+''.join(f'<p class="x">{x}</p>' for x in extra)+'</div></details>')
-REPX.update({'CONC':CONC,'STREAK':STREAK,'STUDY':STUDY,'DAILY':''.join(DAYS_HTML)})
+_dl=[dlab(d['day']) for d in reversed(D['daily']) if not (d['whale']==0 and d['alerts']<30)]
+TH='<thead><tr><th>Tanggal</th><th>Whale</th><th>HAKA</th><th>HAKI</th><th>🧽 Serap</th><th>📚 Book</th><th>🧱 Wall</th><th>Lainnya</th></tr></thead>'
+_tp=[f'<div class="scroll"><table>{TH}<tbody>{"".join(TROWS[i:i+10])}</tbody></table></div>' for i in range(0,len(TROWS),10)]
+_tpl=[f'{TLABS[i]}|{TLABS[min(i+9,len(TLABS)-1)]}' for i in range(0,len(TROWS),10)]
+TBL=paginate('pt',_tp,_tp,per=1,plabs=[l.replace('|',' – ') for l in _tpl])
+REPX.update({'CONC':CONC,'STREAK':STREAK,'STUDY':STUDY,'DAILY':paginate('pd',DAYS_HTML,_dl),'TABLE':TBL})
 for k,v in REPX.items(): tpl=tpl.replace('{{'+k+'}}',v)
 open(sys.argv[3],'w').write(tpl)
