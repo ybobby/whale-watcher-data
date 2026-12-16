@@ -153,10 +153,10 @@ def track_tab():
             cells = {p['h']: p for p in t['path']}
             td = ''.join(f'<td class="n {cls(cells[h]["r"]) if h in cells else ""}" title="{"vs pasar " + pct(cells[h]["x"]) if h in cells else "belum"}">{pct(cells[h]["r"]) if h in cells else "<span class=\'dim\'>·</span>"}</td>' for h in range(1, 11))
             last = t['path'][-1] if t['path'] else None
-            rows += f'<tr><td class="tk">{t["s"]}{" <span class=\"star\">●</span>" if t["tier"]=="sinyal" else ""}</td><td class="n">{num(t["c0"])}</td>{td}<td class="n">{pct(t["max"]) if t["max"] is not None else "–"}</td><td class="n {cls(last["x"]) if last else ""}">{pct(last["x"]) if last else "–"}</td></tr>'
+            rows += f'<tr><td class="tk">{t["s"]}{" <span class=\"star\">●</span>" if t["tier"]=="sinyal" else ""}</td><td class="n">{num(t["c0"])}</td>{td}<td class="n">{num(last["c"]) if last else "–"}</td><td class="n {cls(last["r"]) if last else ""}"><b>{pct(last["r"]) if last else "–"}</b></td><td class="n">{pct(t["max"]) if t["max"] is not None else "–"}</td><td class="n {cls(last["x"]) if last else ""}">{pct(last["x"]) if last else "–"}</td></tr>'
         left = 10 - max((len(t['path']) for t in by[d]), default=0)
         st_ = 'selesai' if left <= 0 else ('mulai besok' if left == 10 else f'{left} hari lagi')
-        return f'<h3>{dl(d)} <span class="m">· {len(by[d])} saham · {st_}</span></h3><div class="scroll"><table class="trk"><thead><tr><th>Saham</th><th class="n">Masuk</th>{hdr}<th class="n">Tertinggi</th><th class="n">vs pasar</th></tr></thead><tbody>{rows}</tbody></table></div>'
+        return f'<h3>{dl(d)} <span class="m">· {len(by[d])} saham · {st_}</span></h3><div class="scroll"><table class="trk"><thead><tr><th>Saham</th><th class="n">Masuk</th>{hdr}<th class="n">Keluar</th><th class="n">Hasil</th><th class="n">Tertinggi</th><th class="n">vs pasar</th></tr></thead><tbody>{rows}</tbody></table></div>'
     blocks = [block(d) for d in ds]
     per = 5; pages = [blocks[i:i + per] for i in range(0, len(blocks), per)]
     labs = [f"{dl(ds[i])} – {dl(ds[min(i + per, len(ds)) - 1])}" for i in range(0, len(ds), per)]
@@ -169,7 +169,20 @@ def track_tab():
     return f"""<p class="lead">Setiap daftar pantau dilacak 10 hari bursa sejak harga penutupan hari itu. Kalau rekam jejaknya terbukti unggul dari pasar, saham yang lolos 6 dari 6 syarat otomatis naik level jadi Sinyal beli.</p>
 <h2>Rekam jejak daftar pantau</h2><p class="sub">Semua daftar pantau sejak 30 Nov. Unggul = persentase yang naik lebih tinggi dari median 287 saham. Selisih = rata-rata kelebihan terhadap pasar.</p>
 <div class="scroll"><table><thead><tr><th>Jangka</th><th class="n">Saham</th><th class="n">Unggul</th><th class="n">Selisih vs pasar</th><th>Status</th></tr></thead><tbody>{summ}</tbody></table></div>
-<h2>Per daftar pantau</h2><p class="sub">H1 sampai H10 = perubahan dari harga masuk (penutupan hari daftar dibuat) ke penutupan hari ke-n. Titik hijau = level Sinyal beli. Tertinggi = kenaikan ke harga tertinggi selama dilacak. vs pasar = selisih hari terakhir terhadap median semua saham.</p>{body}"""
+{exit_tab()}<h2>Per daftar pantau</h2><p class="sub">Masuk = harga penutupan hari daftar dibuat. H1 sampai H10 = perubahan dari harga masuk ke penutupan hari ke-n. Keluar dan Hasil = harga penutupan dan perubahan di hari terakhir yang sudah terlacak (H10 kalau sudah selesai). Tertinggi = kenaikan ke harga tertinggi selama dilacak. vs pasar = Hasil dikurangi median perubahan semua saham di periode yang sama; positif berarti lebih baik dari rata-rata pasar walau harganya sendiri turun. Titik hijau = level Sinyal beli.</p>{body}"""
+
+def exit_tab():
+    H = I.get('hold') or []; RL = I.get('rules') or []
+    if not H: return ''
+    bx = max(H, key=lambda x: x['x']); ba = max(H, key=lambda x: x['avg'])
+    rows = ''.join(f'<tr{" class=hl" if x["h"] in (bx["h"], ba["h"]) else ""}><td>Jual di penutupan H{x["h"]}</td><td class="n">{x["n"]}</td><td class="n">{x["win"]}%</td><td class="n {cls(x["avg"])}">{pct(x["avg"])}</td><td class="n {cls(x["x"])}">{pct(x["x"])}</td></tr>' for x in H)
+    rr = ''.join(f'<tr><td>Target +{r["tp"]}% atau stop −{r["sl"]}%</td><td class="n">{r["n"]}</td><td class="n">{r["win"]}%</td><td class="n {cls(r["avg"])}">{pct(r["avg"])}</td><td class="n">{str(r["days"]).replace(".", ",")} hari</td></tr>' for r in RL[:6])
+    txt = (f"Sejauh ini hasil terbaik adalah keluar cepat: jual di penutupan H{ba['h']} memberi rata-rata {pct(ba['avg'])}, dan keunggulan terbesar terhadap pasar ada di H{bx['h']} ({pct(bx['x'])}). "
+           "Makin lama ditahan, hasil rata-ratanya makin turun, sebagian karena pasar sedang turun.")
+    return f"""<h2>Kapan sebaiknya keluar</h2><p class="sub">{E(txt)} Untung = persentase saham yang hasilnya di atas 0%.</p>
+<div class="scroll"><table><thead><tr><th>Cara keluar</th><th class="n">Saham</th><th class="n">Untung</th><th class="n">Rata-rata hasil</th><th class="n">vs pasar</th></tr></thead><tbody>{rows}</tbody></table></div>
+<p class="sub" style="margin-top:14px">Aturan target dan stop: keluar begitu harga tertinggi harian menyentuh target, atau harga terendah menyentuh stop. Kalau keduanya kena di hari yang sama, dianggap kena stop dulu (perkiraan paling hati-hati). Kalau tidak kena sampai H10, jual di penutupan H10. Hanya daftar pantau yang sudah selesai 10 hari ({RL[0]["n"] if RL else 0} saham).</p>
+<div class="scroll"><table><thead><tr><th>Aturan</th><th class="n">Saham</th><th class="n">Untung</th><th class="n">Rata-rata hasil</th><th class="n">Rata-rata ditahan</th></tr></thead><tbody>{rr}</tbody></table></div>"""
 TRACK = track_tab()
 
 # ---------- PER SAHAM ----------
@@ -274,10 +287,12 @@ table{width:100%;border-collapse:collapse;font-size:14px}th{font-weight:500;colo
 .day{border-bottom:1px solid var(--line)}.day summary{display:grid;grid-template-columns:64px 90px 1fr auto;gap:12px;align-items:center;padding:12px 0;cursor:pointer;list-style:none}
 .dd{font-weight:600}.dm{font-size:13px;color:var(--mute)}.bar{height:6px;background:var(--negbg);border-radius:3px;overflow:hidden}.bar i{display:block;height:100%;background:var(--pos)}
 .day .body{padding:0 0 14px}
+tr.hl td{background:var(--soft);font-weight:600}
 .levels{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:18px 0 4px}.levels>div{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--card);font-size:13px}.levels b{display:block;font-size:14px;margin-bottom:2px}.levels span{color:var(--mute)}.levels>div:first-child{border-color:var(--pos)}
 .star{color:var(--pos);font-size:10px;vertical-align:2px}h3{font-size:14px;font-weight:600;margin:22px 0 8px}h3 .m{font-weight:400;color:var(--mute)}.trk td,.trk th{padding:7px 6px;font-size:12px;white-space:nowrap}.dim{color:var(--line)}
 .pgnav{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}.pgnav label{cursor:pointer;font-size:13px;padding:4px 10px;border:1px solid var(--line);border-radius:6px;color:var(--mute)}.pg{display:none}
-@media (max-width:640px){.stats,.levels{grid-template-columns:1fr}.row summary{grid-template-columns:56px 1fr 60px 58px}.row summary .m{display:none}.row .body{padding-left:14px}.day summary{grid-template-columns:56px 1fr auto}.day summary .bar{display:none}}
+@media (max-width:640px){.stats,tr.hl td{background:var(--soft);font-weight:600}
+.levels{grid-template-columns:1fr}.row summary{grid-template-columns:56px 1fr 60px 58px}.row summary .m{display:none}.row .body{padding-left:14px}.day summary{grid-template-columns:56px 1fr auto}.day summary .bar{display:none}}
 '''
 page = f'''<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Whale Watcher</title>
 <style>{CSS}{tcss}</style></head><body><div class="wrap">

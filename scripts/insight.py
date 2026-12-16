@@ -175,7 +175,8 @@ def run(log, prices_path):
                 c = close(r['s'], cal[i0 + h]); hh = (P.get(r['s']) or {}).get(cal[i0 + h], {}).get('high')
                 if not c: break
                 mret = st.median([x for x in (ret(s2, d, h) for s2 in P) if x is not None])
-                path.append({'h': h, 'r': round(100 * (c / c0 - 1), 2), 'x': round(100 * (c / c0 - 1) - mret, 2)})
+                lo = (P.get(r['s']) or {}).get(cal[i0 + h], {}).get('low')
+                path.append({'h': h, 'c': c, 'hi': hh, 'lo': lo, 'r': round(100 * (c / c0 - 1), 2), 'x': round(100 * (c / c0 - 1) - mret, 2)})
                 if hh: hi = max(hi or 0, 100 * (hh / c0 - 1))
             for pnt in path:
                 if pnt['h'] in (1, 3, 5, 10): agg[pnt['h']].append(pnt['x'])
@@ -186,6 +187,30 @@ def run(log, prices_path):
         m = st.mean(v); se = st.stdev(v) / math.sqrt(len(v)) or 1e-9
         return {'n': len(v), 'beat': round(100 * sum(x > 0 for x in v) / len(v)), 'ex': round(m, 2), 't': round(m / se, 1)}
     trackSum = {str(h): st2(agg[h]) for h in (1, 3, 5, 10)}
+    # kapan keluar: tahan n hari vs aturan target/stop (hanya yang sudah 10 hari penuh untuk aturan)
+    hold = []
+    for h in range(1, 11):
+        v = [p for t in track for p in t['path'] if p['h'] == h]
+        if len(v) >= 3:
+            hold.append({'h': h, 'n': len(v), 'win': round(100 * sum(p['r'] > 0 for p in v) / len(v)), 'avg': round(st.mean(p['r'] for p in v), 2),
+                         'x': round(st.mean(p['x'] for p in v), 2)})
+    rules = []
+    full = [t for t in track if len(t['path']) == 10]
+    for tp in (3, 5, 8, 10):
+        for sl in (3, 5, 8):
+            res = []; days_held = []
+            for t in full:
+                out = None
+                for p in t['path']:
+                    lo = 100 * (p['lo'] / t['c0'] - 1) if p['lo'] else p['r']; hi_ = 100 * (p['hi'] / t['c0'] - 1) if p['hi'] else p['r']
+                    if lo <= -sl: out = (-sl, p['h']); break
+                    if hi_ >= tp: out = (tp, p['h']); break
+                if out is None: out = (t['path'][-1]['r'], 10)
+                res.append(out[0]); days_held.append(out[1])
+            if res:
+                rules.append({'tp': tp, 'sl': sl, 'n': len(res), 'win': round(100 * sum(x > 0 for x in res) / len(res)), 'avg': round(st.mean(res), 2),
+                              'days': round(st.mean(days_held), 1)})
+    rules.sort(key=lambda r: -r['avg'])
     t5 = trackSum['5']; wl_proven = t5.get('n', 0) >= 60 and t5.get('t', 0) >= 2
     if wl_proven:
         for r in wl:
@@ -205,7 +230,7 @@ def run(log, prices_path):
                      'b': sum(c['b'] for c in cells), 'sx': sum(c['s'] for c in cells)})
     mk = [{'d': x, 'm': round(mkt[(cal[ix[x] - 1], 1)], 2)} for x in days if x in ix and ix[x] > 0 and (cal[ix[x] - 1], 1) in mkt]
     return {'ready': True, 'day': d, 'priceLast': cal[-1], 'nsym': len(P), 'ndays': len(days), 'evidence': ev, 'base': base,
-            'entry': entry, 'watch': wl[:8], 'track': track, 'trackSum': trackSum, 'wlProven': wl_proven, 'avoid': avoid[:10], 'grid': grid, 'gridDays': gd, 'market': mk}
+            'entry': entry, 'watch': wl[:8], 'track': track, 'trackSum': trackSum, 'hold': hold, 'rules': rules, 'wlProven': wl_proven, 'avoid': avoid[:10], 'grid': grid, 'gridDays': gd, 'market': mk}
 
 if __name__ == '__main__':
     import sys
