@@ -141,4 +141,6 @@ import os as _os
 sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
 import proxy as _px
 out['proxy'] = _px.run(sys.argv[1])
+import score as _sc
+out['score'] = _sc.run(sys.argv[1], prices_path)
 json.dump(out, open(sys.argv[2], 'w'), indent=1, default=str)

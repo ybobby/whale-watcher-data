@@ -85,17 +85,42 @@ summary::before{content:"▸";color:var(--text-secondary)}details[open] summary:
 .pgnav{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 10px}.pgnav label{cursor:pointer;font-size:13px;padding:4px 10px;border-radius:999px;border:1px solid var(--border);color:var(--text-secondary)}.pg{display:none}
 #t-ins:checked~.panels .p-ins{display:block}#t-ins:checked~.tabs label[for=t-ins]{background:var(--accent);border-color:var(--accent);color:#fff}
 .grid td,.grid th{text-align:center;padding:6px 4px;font-size:12px;white-space:nowrap}.grid td:first-child,.grid th:first-child{text-align:left}.grid td b{display:block;font-size:12px}.grid td.hb{background:color-mix(in srgb,var(--buy) 16%,transparent)}.grid td.hs{background:color-mix(in srgb,var(--sell) 16%,transparent)}.grid td.na{color:var(--text-secondary)}.up{color:var(--buy)}.dn{color:var(--sell)}
+#t-cand:checked~.panels .p-cand{display:block}#t-cand:checked~.tabs label[for=t-cand]{background:var(--accent);border-color:var(--accent);color:#fff}
+.cands{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}.cand{border:1px solid var(--border);border-radius:10px;padding:10px 12px}.cand.first{border:2px solid var(--buy)}.cand .ch{display:flex;align-items:center;gap:8px;font-size:18px}.cand .rk{font-size:12px;color:var(--text-secondary)}.cand .sc{margin-left:auto;font-size:12px;color:var(--text-secondary)}.cand .s{font-size:12px;color:var(--text-secondary);margin:2px 0 6px}.cand ul{list-style:none;padding:0;margin:0;font-size:13px}.cand li{margin:3px 0}
 </style>
 <main class="wrap">
-<input type="radio" name="tab" id="t-ins" class="tabin" checked>
+<input type="radio" name="tab" id="t-cand" class="tabin" checked>
+<input type="radio" name="tab" id="t-ins" class="tabin">
 <input type="radio" name="tab" id="t-ring" class="tabin">
 <input type="radio" name="tab" id="t-sig" class="tabin">
 <input type="radio" name="tab" id="t-hari" class="tabin">
 <input type="radio" name="tab" id="t-whale" class="tabin">
 <input type="radio" name="tab" id="t-ant" class="tabin">
 <input type="radio" name="tab" id="t-cat" class="tabin">
-<nav class="tabs"><label for="t-ins">Insight</label><label for="t-ring">Ringkasan</label><label for="t-sig">Setelah sinyal</label><label for="t-hari">Per hari</label><label for="t-whale">Whale</label><label for="t-ant">Antrean & ARB</label><label for="t-cat">Catatan</label></nav>
+<nav class="tabs"><label for="t-cand">🎯 Kandidat</label><label for="t-ins">Insight</label><label for="t-ring">Ringkasan</label><label for="t-sig">Setelah sinyal</label><label for="t-hari">Per hari</label><label for="t-whale">Whale</label><label for="t-ant">Antrean & ARB</label><label for="t-cat">Catatan</label></nav>
 <div class="panels">
+<div class="panel p-cand">
+<section class="card conc">
+<h2>🎯 Kesimpulan hari ini</h2>
+<p style="font-size:17px;line-height:1.5;margin:6px 0">{{HEAD}}</p>
+<p class="sub">Ini saringan dari perilaku whale, bukan perintah beli. Cocokkan dengan chart dan broker summary sebelum masuk.</p>
+</section>
+<section class="card">
+<h2>Kandidat beli dari perilaku whale</h2>
+<p class="sub">Skor = jumlah sinyal yang terbukti lebih sering diikuti kenaikan (tabel di bawah), ditambah hari HAKA dominan minus hari HAKI dominan dalam 5 hari, dikurangi kalau pernah ARB atau sudah naik lebih dari 15%.</p>
+<div class="cands">{{CANDS}}</div>
+</section>
+<section class="card">
+<h2>⛔ Hindari dulu</h2>
+<div class="chips">{{AVOID}}</div>
+</section>
+<section class="card">
+<h2>📊 Sinyal mana yang terbukti</h2>
+<p class="sub">Dari {{NDAYS}} hari bursa sejak 30 Nov. Kelebihan = selisih poin persen "naik besok" + "naik 3 hari" dibanding semua saham. Sinyal dengan n di bawah 15 tidak dihitung. Harga: {{SRC}}.</p>
+{{SIGT}}
+<p class="sub" style="margin-top:8px">Sejauh ini keunggulan sinyal whale paling terasa untuk besok (1 hari), belum untuk 3 hari. Untuk swing beberapa hari, bobot ini akan dihitung ulang otomatis begitu harga penutupan masuk dan datanya bertambah.</p>
+</section>
+</div>
 <div class="panel p-ins">
 <section class="card conc">
 <h2>💡 Insight: HAKA dan HAKI terhadap harga</h2>

@@ -218,5 +218,31 @@ for g in PX['grid']:
     rws.append(f"<tr><td><b>{g['s']}</b></td>{td}<td>{tot}</td></tr>")
 GRID=f'<div class="scroll"><table class="grid"><thead><tr><th>Saham</th>{hdr}<th>Total</th></tr></thead><tbody>{"".join(rws)}</tbody></table></div>'
 REPX.update({'INS':INS,'SCARDS':SCARDS,'GRID':GRID,'GRID_N':str(len(dd))})
+
+# ---------- kandidat ----------
+SC=D['score']
+def pc(s): return '–' if not s else f"{s['up']}%"
+def edge_txt(e): return ('+' if e>0 else '')+f"{e:.0f}".replace('.',',')
+if SC['top']:
+    t0=SC['top'][0]
+    HEAD=f"<b>{t0['s']}</b> paling kuat sinyal whale-nya per {dlab(SC['day'])}: "+', '.join(t0['why'][:3])+'.'
+    if t0['risk']: HEAD+=' Catatan: '+', '.join(t0['risk'])+'.'
+else:
+    HEAD='Belum ada saham yang memenuhi sinyal beli whale di hari terakhir. Menunggu lebih aman.'
+cards=[]
+for i,c in enumerate(SC['top'][:6]):
+    run='' if c['run'] is None else f" · 5 hari {f1(c['run'])}"
+    px='' if not c['px'] else f" · harga ~{n(int(c['px']))}"
+    why=''.join(f'<li class="up">✔ {E(w)}</li>' for w in c['why'])
+    risk=''.join(f'<li class="dn">⚠ {E(r)}</li>' for r in c['risk'])
+    cards.append(f'<div class="cand{" first" if i==0 else ""}"><div class="ch"><span class="rk">#{i+1}</span><b>{c["s"]}</b><span class="sc">skor {c["score"]:.0f}</span></div><div class="s">{c["hk"]} HAKA / {c["hi"]} HAKI hari itu · nilai HAKA {idr(c["bv"])}{px}{run}</div><ul>{why}{risk}</ul></div>')
+CANDS=''.join(cards) or '<p class="empty">Tidak ada kandidat.</p>'
+AVOID=''.join(f'<span class="chip cs"><b>{c["s"]}</b> {E(c["risk"][0]) if c["risk"] else ""}</span>' for c in SC['avoid']) or '<span class="muted">Tidak ada.</span>'
+b=SC['base']
+srows=''.join(f'<tr><td>{E(x["name"])}</td><td>{x["d1"]["n"] if x["d1"] else 0}</td><td>{pc(x["d1"])}</td><td>{pc(x["d3"])}</td><td class="{"up" if x["edge"]>0 else "dn" if x["edge"]<0 else ""}">{edge_txt(x["edge"])}</td></tr>' for x in sorted(SC['signals'],key=lambda x:-x['edge']))
+srows+=f'<tr class="base"><td>Semua saham yang memicu alert</td><td>{b["1"]["n"]}</td><td>{pc(b["1"])}</td><td>{pc(b["3"])}</td><td>0</td></tr>'
+SIGT=f'<div class="scroll"><table><thead><tr><th>Sinyal di hari itu</th><th>n</th><th>Naik besok</th><th>Naik 3 hari</th><th>Kelebihan</th></tr></thead><tbody>{srows}</tbody></table></div>'
+SRC='harga penutupan harian' if SC['src']=='close' else 'harga transaksi yang tercatat di alert (sementara, sampai harga penutupan dari Mac masuk)'
+REPX.update({'HEAD':HEAD,'CANDS':CANDS,'AVOID':AVOID,'SIGT':SIGT,'SRC':SRC,'NDAYS':str(SC['ndays'])})
 for k,v in REPX.items(): tpl=tpl.replace('{{'+k+'}}',v)
 open(sys.argv[3],'w').write(tpl)
