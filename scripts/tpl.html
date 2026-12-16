@@ -83,16 +83,32 @@ summary::before{content:"▸";color:var(--text-secondary)}details[open] summary:
 #t-ant:checked~.panels .p-ant{display:block}#t-ant:checked~.tabs label[for=t-ant]{background:var(--accent);border-color:var(--accent);color:#fff}
 #t-cat:checked~.panels .p-cat{display:block}#t-cat:checked~.tabs label[for=t-cat]{background:var(--accent);border-color:var(--accent);color:#fff}
 .pgnav{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 10px}.pgnav label{cursor:pointer;font-size:13px;padding:4px 10px;border-radius:999px;border:1px solid var(--border);color:var(--text-secondary)}.pg{display:none}
+#t-ins:checked~.panels .p-ins{display:block}#t-ins:checked~.tabs label[for=t-ins]{background:var(--accent);border-color:var(--accent);color:#fff}
+.grid td,.grid th{text-align:center;padding:6px 4px;font-size:12px;white-space:nowrap}.grid td:first-child,.grid th:first-child{text-align:left}.grid td b{display:block;font-size:12px}.grid td.hb{background:color-mix(in srgb,var(--buy) 16%,transparent)}.grid td.hs{background:color-mix(in srgb,var(--sell) 16%,transparent)}.grid td.na{color:var(--text-secondary)}.up{color:var(--buy)}.dn{color:var(--sell)}
 </style>
 <main class="wrap">
-<input type="radio" name="tab" id="t-ring" class="tabin" checked>
+<input type="radio" name="tab" id="t-ins" class="tabin" checked>
+<input type="radio" name="tab" id="t-ring" class="tabin">
 <input type="radio" name="tab" id="t-sig" class="tabin">
 <input type="radio" name="tab" id="t-hari" class="tabin">
 <input type="radio" name="tab" id="t-whale" class="tabin">
 <input type="radio" name="tab" id="t-ant" class="tabin">
 <input type="radio" name="tab" id="t-cat" class="tabin">
-<nav class="tabs"><label for="t-ring">Ringkasan</label><label for="t-sig">Setelah sinyal</label><label for="t-hari">Per hari</label><label for="t-whale">Whale</label><label for="t-ant">Antrean & ARB</label><label for="t-cat">Catatan</label></nav>
+<nav class="tabs"><label for="t-ins">Insight</label><label for="t-ring">Ringkasan</label><label for="t-sig">Setelah sinyal</label><label for="t-hari">Per hari</label><label for="t-whale">Whale</label><label for="t-ant">Antrean & ARB</label><label for="t-cat">Catatan</label></nav>
 <div class="panels">
+<div class="panel p-ins">
+<section class="card conc">
+<h2>💡 Insight: HAKA dan HAKI terhadap harga</h2>
+<ul>{{INS}}</ul>
+<p class="sub" style="margin-top:8px">Sementara ini harga diambil dari harga transaksi yang tercatat di alert, bukan harga penutupan resmi, dan hanya untuk saham yang memicu alert di hari itu. Hari dihitung sejak 30 Nov. Hasilnya akan lebih akurat setelah harga harian dari Mac masuk.</p>
+</section>
+<section class="kpis">{{SCARDS}}</section>
+<section class="card">
+<h2>Emiten hari ke hari ({{GRID_N}} hari bursa terakhir)</h2>
+<p class="sub">Saham dengan whale di 3 hari atau lebih. H = jumlah HAKA, K = jumlah HAKI. Hijau = HAKA dominan, merah = HAKI dominan. Persen = perubahan harga dibanding harga terakhir yang terlihat sebelumnya. Total = perubahan dari harga pertama ke terakhir sejak 30 Nov.</p>
+{{GRID}}
+</section>
+</div>
 <div class="panel p-ring">
 <section class="kpis">
 <div class="kpi"><div class="l">Total alert (tanpa duplikat)</div><div class="v">{{KPI_ALERTS}}</div><div class="s">{{KPI_SENT}} terkirim ke Telegram, {{KPI_LOG}} hanya log</div></div>

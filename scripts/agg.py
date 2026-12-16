@@ -137,4 +137,8 @@ for d in days:
         'floor': flo, 'ara': ara[:8], 'peakHour': hrs.most_common(1)[0][0] if hrs else None,
         'alerts': sum(1 for e in al if wib(e['at']).date().isoformat() == d)})
 out['daily'] = daily
+import os as _os
+sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+import proxy as _px
+out['proxy'] = _px.run(sys.argv[1])
 json.dump(out, open(sys.argv[2], 'w'), indent=1, default=str)

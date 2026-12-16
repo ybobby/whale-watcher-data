@@ -180,5 +180,43 @@ _tp=[f'<div class="scroll"><table>{TH}<tbody>{"".join(TROWS[i:i+10])}</tbody></t
 _tpl=[f'{TLABS[i]}|{TLABS[min(i+9,len(TLABS)-1)]}' for i in range(0,len(TROWS),10)]
 TBL=paginate('pt',_tp,_tp,per=1,plabs=[l.replace('|',' – ') for l in _tpl])
 REPX.update({'CONC':CONC,'STREAK':STREAK,'STUDY':STUDY,'DAILY':paginate('pd',DAYS_HTML,_dl),'TABLE':TBL})
+
+# ---------- insight HAKA/HAKI vs harga ----------
+PX=D['proxy']; S=PX['stats']
+def f1(v): return f"{v:+.1f}%".replace('.',',')
+ins=[]
+hs,ks=S.get('HAKA|same'),S.get('HAKI|same'); hn,kn=S.get('HAKA|next'),S.get('HAKI|next')
+if hs and ks:
+    ins.append(f"Di hari yang sama, HAKI lebih 'jujur' daripada HAKA. Saat HAKI dominan, harga turun di {ks['down']}% kasus (median {f1(ks['med'])}). Saat HAKA dominan, harga naik hanya di {hs['up']}% kasus dan turun di {hs['down']}%, jadi beli agresif sering belum langsung mengangkat harga hari itu.")
+if hn and kn:
+    ins.append(f"Efeknya baru terasa besoknya. Sehari setelah HAKA dominan, harga naik di {hn['up']}% kasus (median {f1(hn['med'])}, n={hn['n']}). Sehari setelah HAKI dominan, harga turun di {kn['down']}% kasus dan naik {kn['up']}% (median {f1(kn['med'])}, n={kn['n']}).")
+div_b=[g for g in PX['grid'] if g['b']>=2*max(g['sx'],1) and g['tot'] is not None and g['tot']<0]
+div_s=[g for g in PX['grid'] if g['sx']>=2*max(g['b'],1) and g['tot'] is not None and g['tot']>0]
+ok_b=[g for g in PX['grid'] if g['b']>=2*max(g['sx'],1) and g['tot'] is not None and g['tot']>0]
+ok_s=[g for g in PX['grid'] if g['sx']>=2*max(g['b'],1) and g['tot'] is not None and g['tot']<0]
+if div_b: ins.append("HAKA dominan tapi harga malah turun sejak 30 Nov: "+", ".join(f"{g['s']} ({g['b']} HAKA vs {g['sx']} HAKI, {f1(g['tot'])})" for g in sorted(div_b,key=lambda g:g['tot']))+". Pola ini patut dicurigai sebagai beli agresif yang terus diserap penjual besar.")
+if ok_b: ins.append("HAKA dominan dan harga ikut naik: "+", ".join(f"{g['s']} ({f1(g['tot'])})" for g in sorted(ok_b,key=lambda g:-g['tot']))+".")
+if ok_s: ins.append("HAKI dominan dan harga ikut turun: "+", ".join(f"{g['s']} ({f1(g['tot'])})" for g in sorted(ok_s,key=lambda g:g['tot']))+".")
+if div_s: ins.append("HAKI dominan tapi harga naik: "+", ".join(f"{g['s']} ({f1(g['tot'])})" for g in div_s)+".")
+INS=''.join(f'<li>{E(x)}</li>' for x in ins)
+def scard(t,s,good):
+    if not s: return ''
+    return f'<div class="kpi"><div class="l">{t}</div><div class="v" style="font-size:24px;color:var({good})">{s["up" if good=="--buy" else "down"]}%</div><div class="s">{"naik" if good=="--buy" else "turun"} · median {f1(s["med"])} · n={s["n"]}</div></div>'
+SCARDS=scard('HAKA dominan, harga hari itu',hs,'--buy')+scard('HAKA dominan, harga besoknya',hn,'--buy')+scard('HAKI dominan, harga hari itu',ks,'--sell')+scard('HAKI dominan, harga besoknya',kn,'--sell')
+dd=PX['days'][-10:]
+hdr=''.join(f'<th>{dlab(d)}</th>' for d in dd)
+rws=[]
+for g in PX['grid']:
+    cs=[c for c in g['cells'] if c['d'] in dd]
+    td=''
+    for c in cs:
+        cl='hb' if c['b']>c['s'] else 'hs' if c['s']>c['b'] else ''
+        tag=(f"{c['b']}H" if c['b'] else '')+(' ' if c['b'] and c['s'] else '')+(f"{c['s']}K" if c['s'] else '')
+        ch='' if c['chg'] is None else f"<span class=\"{'up' if c['chg']>0 else 'dn' if c['chg']<0 else ''}\">{f1(c['chg'])}</span>"
+        td+=f'<td class="{cl}"><b>{tag}</b>{ch}</td>' if (tag or ch) else '<td class="na">·</td>'
+    tot='' if g['tot'] is None else f"<span class=\"{'up' if g['tot']>0 else 'dn'}\">{f1(g['tot'])}</span>"
+    rws.append(f"<tr><td><b>{g['s']}</b></td>{td}<td>{tot}</td></tr>")
+GRID=f'<div class="scroll"><table class="grid"><thead><tr><th>Saham</th>{hdr}<th>Total</th></tr></thead><tbody>{"".join(rws)}</tbody></table></div>'
+REPX.update({'INS':INS,'SCARDS':SCARDS,'GRID':GRID,'GRID_N':str(len(dd))})
 for k,v in REPX.items(): tpl=tpl.replace('{{'+k+'}}',v)
 open(sys.argv[3],'w').write(tpl)
