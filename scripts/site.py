@@ -153,7 +153,7 @@ def track_tab():
             cells = {p['h']: p for p in t['path']}
             td = ''.join(f'<td class="n {cls(cells[h]["r"]) if h in cells else ""}" title="{"vs pasar " + pct(cells[h]["x"]) if h in cells else "belum"}">{pct(cells[h]["r"]) if h in cells else "<span class=\'dim\'>·</span>"}</td>' for h in range(1, 11))
             last = t['path'][-1] if t['path'] else None
-            rows += f'<tr><td class="tk">{t["s"]}</td><td class="n">{num(t["c0"])}</td>{td}<td class="n">{pct(t["max"]) if t["max"] is not None else "–"}</td><td class="n {cls(last["x"]) if last else ""}">{pct(last["x"]) if last else "–"}</td></tr>'
+            rows += f'<tr><td class="tk">{t["s"]}{" <span class=\"star\">●</span>" if t["tier"]=="sinyal" else ""}</td><td class="n">{num(t["c0"])}</td>{td}<td class="n">{pct(t["max"]) if t["max"] is not None else "–"}</td><td class="n {cls(last["x"]) if last else ""}">{pct(last["x"]) if last else "–"}</td></tr>'
         left = 10 - max((len(t['path']) for t in by[d]), default=0)
         st_ = 'selesai' if left <= 0 else ('mulai besok' if left == 10 else f'{left} hari lagi')
         return f'<h3>{dl(d)} <span class="m">· {len(by[d])} saham · {st_}</span></h3><div class="scroll"><table class="trk"><thead><tr><th>Saham</th><th class="n">Masuk</th>{hdr}<th class="n">Tertinggi</th><th class="n">vs pasar</th></tr></thead><tbody>{rows}</tbody></table></div>'
@@ -169,7 +169,7 @@ def track_tab():
     return f"""<p class="lead">Setiap daftar pantau dilacak 10 hari bursa sejak harga penutupan hari itu. Kalau rekam jejaknya terbukti unggul dari pasar, saham yang lolos 6 dari 6 syarat otomatis naik level jadi Sinyal beli.</p>
 <h2>Rekam jejak daftar pantau</h2><p class="sub">Semua daftar pantau sejak 30 Nov. Unggul = persentase yang naik lebih tinggi dari median 287 saham. Selisih = rata-rata kelebihan terhadap pasar.</p>
 <div class="scroll"><table><thead><tr><th>Jangka</th><th class="n">Saham</th><th class="n">Unggul</th><th class="n">Selisih vs pasar</th><th>Status</th></tr></thead><tbody>{summ}</tbody></table></div>
-<h2>Per daftar pantau</h2><p class="sub">H1 sampai H10 = perubahan dari harga masuk (penutupan hari daftar dibuat) ke penutupan hari ke-n. Tertinggi = kenaikan ke harga tertinggi selama dilacak. vs pasar = selisih hari terakhir terhadap median semua saham.</p>{body}"""
+<h2>Per daftar pantau</h2><p class="sub">H1 sampai H10 = perubahan dari harga masuk (penutupan hari daftar dibuat) ke penutupan hari ke-n. Titik hijau = level Sinyal beli. Tertinggi = kenaikan ke harga tertinggi selama dilacak. vs pasar = selisih hari terakhir terhadap median semua saham.</p>{body}"""
 TRACK = track_tab()
 
 # ---------- PER SAHAM ----------
